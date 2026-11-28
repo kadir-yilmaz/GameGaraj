@@ -4,7 +4,7 @@ set -euo pipefail
 hostnamectl set-hostname "${node_name}"
 
 apt-get update -y
-apt-get install -y curl
+apt-get install -y ${extra_packages}
 
-# Tailscale sadece kurulur; bağlantı kullanıcı tarafından `sudo tailscale up` ile yapılır
+# Tailscale kurulur; baglanti kullanici tarafindan `sudo tailscale up` ile yapilir
 curl -fsSL https://tailscale.com/install.sh | sh

@@ -1,19 +1,4 @@
-terraform {
-  required_version = ">= 1.5.0"
-
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.0"
-    }
-  }
-}
-
-provider "aws" {
-  region = var.aws_region
-}
-
-# En güncel Ubuntu 24.04 LTS (amd64, gp3) imajını otomatik seçer
+# En guncel Ubuntu 24.04 LTS (amd64, gp3) imajini otomatik secer
 data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"] # Canonical
@@ -29,9 +14,10 @@ data "aws_ami" "ubuntu" {
   }
 }
 
-resource "aws_security_group" "k3s_worker_sg" {
+# K3s trafigi Tailscale uzerinden aktigi icin disariya sadece SSH acilir
+resource "aws_security_group" "this" {
   name        = "${var.node_name}-sg"
-  description = "SSH access and outbound traffic for Tailscale + K3s worker"
+  description = var.sg_description
 
   ingress {
     description = "SSH"
@@ -54,11 +40,11 @@ resource "aws_security_group" "k3s_worker_sg" {
   }
 }
 
-resource "aws_instance" "k3s_worker" {
+resource "aws_instance" "this" {
   ami                    = data.aws_ami.ubuntu.id
   instance_type          = var.instance_type
   key_name               = var.key_name
-  vpc_security_group_ids = [aws_security_group.k3s_worker_sg.id]
+  vpc_security_group_ids = [aws_security_group.this.id]
 
   root_block_device {
     volume_size = var.disk_size_gb
@@ -66,11 +52,16 @@ resource "aws_instance" "k3s_worker" {
   }
 
   user_data = templatefile("${path.module}/cloud-init.sh.tftpl", {
-    node_name = var.node_name
+    node_name      = var.node_name
+    extra_packages = var.extra_packages
   })
 
   tags = {
     Name = var.node_name
-    Role = "k3s-worker"
+    Role = var.role
+  }
+
+  lifecycle {
+    ignore_changes = [ami, user_data]
   }
 }
