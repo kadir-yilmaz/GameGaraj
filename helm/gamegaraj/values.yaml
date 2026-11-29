@@ -98,6 +98,9 @@ services:
     image: "ghcr.io/kadir-yilmaz/gamegaraj/catalog-api:375f634-172-1"
     replicas: 2
     whenUnsatisfiable: ScheduleAnyway
+    # Eski (DoNotSchedule) pod'larin zorunlu anti-affinity'si yeni pod'u engelledigi icin
+    # rollout kilitlenmisti; 1 pod'un kapanmasina izin ver (surge pod yerlesemezse devam edebilsin).
+    maxUnavailable: 1
     hpa:
       enabled: true
       minReplicas: 2
