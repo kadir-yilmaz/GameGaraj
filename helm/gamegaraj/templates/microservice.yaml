@@ -57,6 +57,18 @@ spec:
       nodeSelector:
         {{- toYaml $.Values.global.nodeSelector | nindent 8 }}
       {{- end }}
+      {{- if $.Values.global.preferredNode }}
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - {{ $.Values.global.preferredNode | quote }}
+      {{- end }}
       topologySpreadConstraints:
         - maxSkew: {{ $ts.maxSkew | default 1 }}
           topologyKey: topology.kubernetes.io/zone

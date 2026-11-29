@@ -34,7 +34,8 @@ global:
   terminationGracePeriodSeconds: 30
   topologySpread:
     maxSkew: 1
-    whenUnsatisfiable: ScheduleAnyway
+    whenUnsatisfiable: DoNotSchedule
+  preferredNode: "kadirserver"
   defaultResources:
     requests:
       memory: "128Mi"
@@ -43,10 +44,10 @@ global:
       memory: "512Mi"
       cpu: "1500m"
 
-  # Altyapı adresleri (192.168.1.56 = Dokploy host)
-  rabbitmqUrl: "192.168.1.56"
-  identityAuthority: "http://192.168.1.56:8080/realms/GameGaraj"
-  elasticUri: "http://192.168.1.56:9201"
+  # Altyapı adresleri (gamegaraj-db-gateway -> kadirserver veya aws-db)
+  rabbitmqUrl: "gamegaraj-db-gateway.default.svc.cluster.local"
+  identityAuthority: "http://gamegaraj-db-gateway.default.svc.cluster.local:8080/realms/GameGaraj"
+  elasticUri: "http://gamegaraj-db-gateway.default.svc.cluster.local:9201"
   otlpEndpoint: "http://192.168.1.56:4317"
   otlpSamplingRatio: "1.0"
   otlpIncludeDatabaseSpans: "false"
