@@ -86,7 +86,11 @@ namespace GameGaraj.WebUI.Controllers
                 var rewardRules = rewardRulesTask.Result ?? new List<GameGaraj.WebUI.Models.Campaigns.CouponRewardRuleViewModel>();
                 var carouselList = carouselTask.Result ?? new List<GameGaraj.WebUI.Models.Campaigns.CarouselImageViewModel>();
 
-                ViewBag.CarouselImages = carouselList.Select(img => img.ImageUrl).ToList();
+                ViewBag.CarouselSlides = carouselList;
+                ViewBag.CarouselImages = carouselList
+                    .Where(img => !string.IsNullOrWhiteSpace(img.ImageUrl))
+                    .Select(img => img.ImageUrl)
+                    .ToList();
 
                 var now = DateTime.UtcNow;
                 var activeRules = rules
@@ -97,6 +101,7 @@ namespace GameGaraj.WebUI.Controllers
 
                 var uniqueProductIds = activeRules
                     .Select(r => r.ProductId)
+                    .Concat(carouselList.SelectMany(c => c.ParsedProductIds))
                     .Where(id => !string.IsNullOrEmpty(id))
                     .Distinct()
                     .ToList();
@@ -125,6 +130,7 @@ namespace GameGaraj.WebUI.Controllers
                 ViewBag.PublicCoupons = new List<GameGaraj.WebUI.Models.Campaigns.CouponViewModel>();
                 ViewBag.RewardRules = new List<GameGaraj.WebUI.Models.Campaigns.CouponRewardRuleViewModel>();
                 ViewBag.CarouselImages = new List<string>();
+                ViewBag.CarouselSlides = new List<GameGaraj.WebUI.Models.Campaigns.CarouselImageViewModel>();
             }
 
             await Task.WhenAll(userStateTask, reviewSummaryTask);

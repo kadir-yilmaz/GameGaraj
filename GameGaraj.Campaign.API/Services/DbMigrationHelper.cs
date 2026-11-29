@@ -231,10 +231,34 @@ namespace GameGaraj.Campaign.API.Services
                 BEGIN
                     CREATE TABLE CarouselImages (
                         Id INT IDENTITY(1,1) PRIMARY KEY,
-                        ImageUrl NVARCHAR(500) NOT NULL,
+                        ImageUrl NVARCHAR(500) NOT NULL DEFAULT '',
+                        Title NVARCHAR(200) NOT NULL DEFAULT '',
+                        Subtitle NVARCHAR(500) NOT NULL DEFAULT '',
+                        BadgeText NVARCHAR(100) NOT NULL DEFAULT '',
+                        BackgroundColor NVARCHAR(300) NOT NULL DEFAULT 'linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #0f172a 100%)',
+                        TargetUrl NVARCHAR(500) NOT NULL DEFAULT '',
+                        ButtonText NVARCHAR(100) NOT NULL DEFAULT N'Keşfet',
+                        ProductIds NVARCHAR(500) NOT NULL DEFAULT '',
                         DisplayOrder INT NOT NULL DEFAULT 0,
                         CreatedTime DATETIME2 NOT NULL DEFAULT GETUTCDATE()
                     )
+                END
+                ELSE
+                BEGIN
+                    IF COL_LENGTH('CarouselImages', 'Title') IS NULL
+                        ALTER TABLE CarouselImages ADD Title NVARCHAR(200) NOT NULL DEFAULT '';
+                    IF COL_LENGTH('CarouselImages', 'Subtitle') IS NULL
+                        ALTER TABLE CarouselImages ADD Subtitle NVARCHAR(500) NOT NULL DEFAULT '';
+                    IF COL_LENGTH('CarouselImages', 'BadgeText') IS NULL
+                        ALTER TABLE CarouselImages ADD BadgeText NVARCHAR(100) NOT NULL DEFAULT '';
+                    IF COL_LENGTH('CarouselImages', 'BackgroundColor') IS NULL
+                        ALTER TABLE CarouselImages ADD BackgroundColor NVARCHAR(300) NOT NULL DEFAULT 'linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #0f172a 100%)';
+                    IF COL_LENGTH('CarouselImages', 'TargetUrl') IS NULL
+                        ALTER TABLE CarouselImages ADD TargetUrl NVARCHAR(500) NOT NULL DEFAULT '';
+                    IF COL_LENGTH('CarouselImages', 'ButtonText') IS NULL
+                        ALTER TABLE CarouselImages ADD ButtonText NVARCHAR(100) NOT NULL DEFAULT N'Keşfet';
+                    IF COL_LENGTH('CarouselImages', 'ProductIds') IS NULL
+                        ALTER TABLE CarouselImages ADD ProductIds NVARCHAR(500) NOT NULL DEFAULT '';
                 END
             ";
             connection.Execute(createCarouselImagesSql, commandTimeout: 60);

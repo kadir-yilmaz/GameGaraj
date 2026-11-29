@@ -422,6 +422,9 @@
 
 <!-- Hero Carousel -->
 @{
+    var customCarouselSlides = (ViewBag.CarouselSlides as List<CarouselImageViewModel> ?? new List<CarouselImageViewModel>())
+        .Where(s => !string.IsNullOrWhiteSpace(s.Title) || !string.IsNullOrWhiteSpace(s.Subtitle) || !string.IsNullOrWhiteSpace(s.TargetUrl) || s.ParsedProductIds.Any())
+        .ToList();
     var dbCarouselImages = ViewBag.CarouselImages as List<string>;
     var carouselImages = (dbCarouselImages != null && dbCarouselImages.Any())
         ? dbCarouselImages.ToArray()
@@ -433,8 +436,9 @@
         };
     var carouselBtnClasses = new[] { "btn-primary", "btn-warning text-dark", "btn-success" };
     var carouselTextClasses = new[] { "text-primary", "text-warning", "text-success" };
-    var carouselItemsCount = (activeRules.Any() || publicCoupons.Any() || rewardRules.Any()) 
-        ? activeRules.Count + publicCoupons.Count + rewardRules.Count 
+    var hasDynamicSlides = customCarouselSlides.Any() || activeRules.Any() || publicCoupons.Any() || rewardRules.Any();
+    var carouselItemsCount = hasDynamicSlides
+        ? customCarouselSlides.Count + activeRules.Count + publicCoupons.Count + rewardRules.Count
         : 3;
 }
 <div id="heroCarousel" class="carousel slide hero-carousel" data-bs-ride="carousel" data-bs-interval="5500" data-bs-pause="hover">
@@ -455,8 +459,97 @@
     <div class="carousel-inner">
         @{
             int globalIndex = 0;
-            if (activeRules.Any() || publicCoupons.Any() || rewardRules.Any())
+            if (hasDynamicSlides)
             {
+                foreach (var slide in customCarouselSlides)
+                {
+                    var btnClass = carouselBtnClasses[globalIndex % carouselBtnClasses.Length];
+                    var slideBg = string.IsNullOrWhiteSpace(slide.BackgroundColor)
+                        ? "linear-gradient(135deg, #1e1b4b 0%, #4338ca 55%, #0f172a 100%)"
+                        : slide.BackgroundColor;
+                    var slideStyle = !string.IsNullOrWhiteSpace(slide.ImageUrl)
+                        ? $"background: {slideBg}; background-image: url('{slide.ImageUrl}'); background-size: cover; background-position: center;"
+                        : $"background: {slideBg};";
+                    var slideProducts = slide.ParsedProductIds
+                        .Where(id => ruleProducts.ContainsKey(id))
+                        .Select(id => ruleProducts[id])
+                        .Take(2)
+                        .ToList();
+                    var targetHref = string.IsNullOrWhiteSpace(slide.TargetUrl) ? "/ara" : slide.TargetUrl;
+                    var ctaText = string.IsNullOrWhiteSpace(slide.ButtonText) ? "Keşfet" : slide.ButtonText;
+
+                    <div class="carousel-item @(globalIndex == 0 ? "active" : "")" style="@slideStyle">
+                        @if (!string.IsNullOrWhiteSpace(slide.ImageUrl))
+                        {
+                            <div class="carousel-overlay-bg"></div>
+                        }
+                        <div class="container h-100 position-relative" style="z-index: 2;">
+                            <div class="row h-100 align-items-center g-4">
+                                <div class="@(slideProducts.Any() ? "col-lg-7" : "col-lg-8") text-start text-white">
+                                    <div class="p-4 rounded-4" style="background: rgba(0, 0, 0, 0.35); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.12);">
+                                        @if (!string.IsNullOrWhiteSpace(slide.BadgeText))
+                                        {
+                                            <span class="badge bg-warning text-dark mb-2 px-3 py-2 text-uppercase fw-bold shadow-sm">@slide.BadgeText</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(slide.Title))
+                                        {
+                                            <h1 class="display-5 fw-black mb-3">@slide.Title</h1>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(slide.Subtitle))
+                                        {
+                                            <p class="fs-5 mb-4 opacity-90">@slide.Subtitle</p>
+                                        }
+                                        <a href="@targetHref" class="btn @btnClass btn-lg px-5 py-3 rounded-pill fw-bold">@ctaText</a>
+                                    </div>
+                                </div>
+                                @if (slideProducts.Any())
+                                {
+                                    <div class="col-lg-5 d-none d-lg-block">
+                                        @if (slideProducts.Count == 1)
+                                        {
+                                            var prod = slideProducts[0];
+                                            <div class="glass-product-card p-4 rounded-4 shadow-lg text-white mx-auto" style="max-width: 350px;">
+                                                <div class="glass-badge mb-3">Öne Çıkan Ürün</div>
+                                                <div class="product-img-wrapper mb-3 p-3 bg-white rounded-3 shadow-sm" style="height: 180px; display: flex; align-items: center; justify-content: center;">
+                                                    <img src="@prod.FirstImageUrl" alt="@prod.Name" style="max-height: 150px; max-width: 100%; object-fit: contain;" />
+                                                </div>
+                                                <h5 class="fw-bold mb-1 text-truncate">@prod.Brand</h5>
+                                                <p class="text-white-50 mb-3 text-truncate" style="font-size: 0.9rem;">@prod.Name</p>
+                                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                                    <span class="fs-4 fw-black text-warning">@prod.Price.ToString("N0") ₺</span>
+                                                </div>
+                                                <div class="d-grid">
+                                                    <a href="@GameGaraj.WebUI.Extensions.SlugHelper.BuildProductUrl(prod.Slug, prod.Id)" class="btn btn-warning rounded-pill fw-bold text-dark"><i class="fas fa-shopping-bag me-2"></i>İncele</a>
+                                                </div>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="row g-3">
+                                                @foreach (var prod in slideProducts)
+                                                {
+                                                    <div class="col-6">
+                                                        <div class="glass-product-card p-3 rounded-4 shadow-lg text-white h-100 d-flex flex-column">
+                                                            <div class="mb-2 p-2 bg-white rounded-3 text-center" style="height: 130px; display: flex; align-items: center; justify-content: center;">
+                                                                <img src="@prod.FirstImageUrl" alt="@prod.Name" style="max-height: 110px; max-width: 100%; object-fit: contain;" />
+                                                            </div>
+                                                            <div class="small fw-bold text-truncate">@prod.Brand</div>
+                                                            <div class="text-white-50 text-truncate mb-2" style="font-size: 0.8rem;">@prod.Name</div>
+                                                            <div class="fs-5 fw-black text-warning mt-auto mb-2">@prod.Price.ToString("N0") ₺</div>
+                                                            <a href="@GameGaraj.WebUI.Extensions.SlugHelper.BuildProductUrl(prod.Slug, prod.Id)" class="btn btn-warning btn-sm rounded-pill fw-bold text-dark w-100">İncele</a>
+                                                        </div>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    globalIndex++;
+                }
+
                 foreach (var rule in activeRules)
                 {
                     var bgImage = carouselImages[globalIndex % carouselImages.Length];

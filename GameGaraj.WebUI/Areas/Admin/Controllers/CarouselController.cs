@@ -12,12 +12,18 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
     {
         private readonly ICampaignService _campaignService;
         private readonly IPhotoStockService _photoStockService;
+        private readonly ICatalogService _catalogService;
         private readonly ILogger<CarouselController> _logger;
 
-        public CarouselController(ICampaignService campaignService, IPhotoStockService photoStockService, ILogger<CarouselController> logger)
+        public CarouselController(
+            ICampaignService campaignService,
+            IPhotoStockService photoStockService,
+            ICatalogService catalogService,
+            ILogger<CarouselController> logger)
         {
             _campaignService = campaignService;
             _photoStockService = photoStockService;
+            _catalogService = catalogService;
             _logger = logger;
         }
 
@@ -27,9 +33,42 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
             return View(images);
         }
 
+        [HttpGet]
+        public async Task<IActionResult> SearchProducts(string q)
+        {
+            if (string.IsNullOrWhiteSpace(q) || q.Length < 2)
+                return Json(Array.Empty<object>());
+
+            var products = await _catalogService.SearchProductsAsync(q);
+            if (!products.Any())
+            {
+                var fallbackPage = await _catalogService.GetAdminProductsPageAsync(query: q, isActive: true, page: 1, pageSize: 15);
+                products = fallbackPage.Items;
+            }
+
+            return Json(products.Take(10).Select(p => new
+            {
+                id = p.Id,
+                name = p.Name,
+                brand = p.Brand,
+                price = p.Price,
+                imageUrl = p.FirstImageUrl
+            }));
+        }
+
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(IFormFile? photo, string? imageUrl, int displayOrder)
+        public async Task<IActionResult> Create(
+            IFormFile? photo,
+            string? imageUrl,
+            string? title,
+            string? subtitle,
+            string? badgeText,
+            string? backgroundColor,
+            string? targetUrl,
+            string? buttonText,
+            string? productIds,
+            int displayOrder)
         {
             string finalImageUrl = string.Empty;
 
@@ -37,7 +76,6 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
             {
                 try
                 {
-                    // Create a FormFileCollection with a single file
                     var files = new FormFileCollection { photo };
                     var uploadedUrls = await _photoStockService.UploadPhotosAsync(files, "carousel", "bg");
                     if (uploadedUrls != null && uploadedUrls.Count > 0)
@@ -46,7 +84,7 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
                     }
                     else
                     {
-                        TempData["Error"] = "Görsel yüklenemedi. PhotoStock API hatası.";
+                        TempData["Error"] = "Görsel yüklenemedi (PhotoStock API yanıt vermedi). Görselsiz renkli arka plan veya URL ile tekrar deneyebilirsiniz.";
                         return RedirectToAction(nameof(Index));
                     }
                 }
@@ -61,15 +99,25 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
             {
                 finalImageUrl = imageUrl.Trim();
             }
-            else
+
+            if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(finalImageUrl))
             {
-                TempData["Error"] = "Lütfen bir görsel yükleyin veya görsel URL'si girin.";
+                TempData["Error"] = "Lütfen en azından bir Başlık veya Görsel ekleyin.";
                 return RedirectToAction(nameof(Index));
             }
 
             var model = new CarouselImageViewModel
             {
                 ImageUrl = finalImageUrl,
+                Title = title?.Trim() ?? string.Empty,
+                Subtitle = subtitle?.Trim() ?? string.Empty,
+                BadgeText = badgeText?.Trim() ?? string.Empty,
+                BackgroundColor = string.IsNullOrWhiteSpace(backgroundColor)
+                    ? "linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #0f172a 100%)"
+                    : backgroundColor.Trim(),
+                TargetUrl = targetUrl?.Trim() ?? string.Empty,
+                ButtonText = string.IsNullOrWhiteSpace(buttonText) ? "Keşfet" : buttonText.Trim(),
+                ProductIds = productIds?.Trim() ?? string.Empty,
                 DisplayOrder = displayOrder,
                 CreatedTime = DateTime.UtcNow
             };
@@ -77,11 +125,11 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
             var success = await _campaignService.CreateCarouselImageAsync(model);
             if (success)
             {
-                TempData["Success"] = "Carousel görseli başarıyla eklendi.";
+                TempData["Success"] = "Carousel slaytı başarıyla eklendi.";
             }
             else
             {
-                TempData["Error"] = "Carousel görseli veritabanına kaydedilemedi.";
+                TempData["Error"] = "Carousel slaytı veritabanına kaydedilemedi.";
             }
 
             return RedirectToAction(nameof(Index));
@@ -89,21 +137,19 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Delete(int id, string imageUrl)
+        public async Task<IActionResult> Delete(int id, string? imageUrl)
         {
             if (id <= 0)
             {
-                TempData["Error"] = "Geçersiz görsel ID'si.";
+                TempData["Error"] = "Geçersiz slayt ID'si.";
                 return RedirectToAction(nameof(Index));
             }
 
-            // Önce Campaign API'den silelim
             var success = await _campaignService.DeleteCarouselImageAsync(id);
             if (success)
             {
-                TempData["Success"] = "Carousel görseli başarıyla silindi.";
+                TempData["Success"] = "Carousel slaytı başarıyla silindi.";
 
-                // Eğer resim bizim PhotoStock API üzerinden yüklenmişse (sunucu üzerinde barınıyorsa), onu da temizleyelim
                 if (!string.IsNullOrWhiteSpace(imageUrl) && imageUrl.Contains("/photos/", StringComparison.OrdinalIgnoreCase))
                 {
                     try
@@ -118,7 +164,7 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
             }
             else
             {
-                TempData["Error"] = "Carousel görseli silinirken bir hata oluştu.";
+                TempData["Error"] = "Carousel slaytı silinemedi.";
             }
 
             return RedirectToAction(nameof(Index));
