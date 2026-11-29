@@ -403,12 +403,6 @@
                     <i class="fas fa-magnifying-glass-chart"></i>
                     <span>Arama İndeksi</span>
                 </a>
-                
-                <a class="list-group-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ObservabilityAdmin" ? "active" : "")" 
-                   asp-area="Admin" asp-controller="ObservabilityAdmin" asp-action="Index">
-                    <i class="fas fa-eye"></i>
-                    <span>Gözlemlenebilirlik</span>
-                </a>
 
                 <a class="list-group-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "DbCenterAdmin" ? "active" : "")" 
                    asp-area="Admin" asp-controller="DbCenterAdmin" asp-action="Index">
