@@ -1116,21 +1116,19 @@ namespace GameGaraj.WebUI.Services.Concrete
             if (string.IsNullOrWhiteSpace(normalizedKey) || normalizedKey.Contains("..", StringComparison.Ordinal))
                 return null;
 
-            if (!IsMediaUsingS3())
+            if (IsMediaUsingS3())
             {
-                var fromMinio = await TryOpenFromMinioAsync(normalizedKey, ct);
-                if (fromMinio != null)
-                    return fromMinio;
+                // AWS is an explicit storage target. Do not silently query MinIO when
+                // the object is missing in S3; that hides incomplete media migrations.
+                return await TryOpenFromS3Async(normalizedKey, ct);
             }
 
-            var fromS3 = await TryOpenFromS3Async(normalizedKey, ct);
-            if (fromS3 != null)
-                return fromS3;
+            var fromMinio = await TryOpenFromMinioAsync(normalizedKey, ct);
+            if (fromMinio != null)
+                return fromMinio;
 
-            if (IsMediaUsingS3())
-                return await TryOpenFromMinioAsync(normalizedKey, ct);
-
-            return null;
+            // MinIO is the configured target but may not contain every object yet.
+            return await TryOpenFromS3Async(normalizedKey, ct);
         }
 
         private async Task<(Stream Stream, string ContentType, IDisposable Owner)?> TryOpenFromS3Async(string normalizedKey, CancellationToken ct)
@@ -1151,7 +1149,7 @@ namespace GameGaraj.WebUI.Services.Concrete
             catch (Exception ex)
             {
                 s3.Dispose();
-                _logger.LogDebug(ex, "[MediaProxy] S3 okuma basarisiz: {Key}", normalizedKey);
+                _logger.LogWarning(ex, "[MediaProxy] S3 okuma basarisiz: {Key}", normalizedKey);
                 return null;
             }
         }

@@ -17,6 +17,8 @@ namespace GameGaraj.WebUI.Controllers
         [HttpGet("/media/{**key}")]
         public async Task<IActionResult> Get(string key, CancellationToken ct)
         {
+            Response.Headers.CacheControl = "no-store";
+
             if (string.IsNullOrWhiteSpace(key))
                 return NotFound();
 
