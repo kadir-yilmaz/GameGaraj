@@ -38,6 +38,7 @@ builder.AddSimpleElasticLogging("webui");
 builder.Services.Configure<ServiceApiSettings>(builder.Configuration.GetSection("ServiceApiSettings"));
 builder.Services.Configure<DbCenterSettings>(builder.Configuration.GetSection("DbCenter"));
 builder.Services.AddSingleton<GameGaraj.WebUI.Services.Concrete.DbCenterService>();
+builder.Services.AddHostedService<GameGaraj.WebUI.Services.Hosted.MediaFailoverMonitorService>();
 
 // HttpContextAccessor
 builder.Services.AddHttpContextAccessor();

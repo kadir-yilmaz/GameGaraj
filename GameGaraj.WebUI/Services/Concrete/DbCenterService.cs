@@ -15,6 +15,7 @@ namespace GameGaraj.WebUI.Services.Concrete
     public class DbCenterService
     {
         private const string K8sTokenPath = "/var/run/secrets/kubernetes.io/serviceaccount/token";
+        private const string MinioTargetAnnotation = "gamegaraj.io/minio-target";
         private readonly DbCenterSettings _settings;
         private readonly IConfiguration _configuration;
         private readonly IWebHostEnvironment _env;
@@ -23,6 +24,8 @@ namespace GameGaraj.WebUI.Services.Concrete
         private string _activeCenter;
         private readonly Dictionary<string, string> _serviceTargets = new(StringComparer.OrdinalIgnoreCase);
         private DateTime? _lastSwitchedAtUtc;
+        private volatile bool _kadirMinioHealthy = true;
+        private volatile string _minioTarget = "kadirserver";
 
         public DbCenterService(
             IOptions<DbCenterSettings> settings,
@@ -61,7 +64,8 @@ namespace GameGaraj.WebUI.Services.Concrete
 
             if (isK8s)
             {
-                realK8sIp = await TryGetK8sEndpointIpAsync(ct);
+                var (epIp, epMinioTarget) = await TryGetK8sEndpointInfoAsync(ct);
+                realK8sIp = epIp;
                 if (!string.IsNullOrWhiteSpace(realK8sIp))
                 {
                     var resolvedCenter = string.Equals(realK8sIp, _settings.AwsDbHost, StringComparison.OrdinalIgnoreCase)
@@ -69,11 +73,19 @@ namespace GameGaraj.WebUI.Services.Concrete
                         : (string.Equals(realK8sIp, _settings.KadirServerHost, StringComparison.OrdinalIgnoreCase)
                             ? "kadirserver"
                             : "custom");
+                    var resolvedMinio = string.Equals(epMinioTarget, "aws", StringComparison.OrdinalIgnoreCase)
+                        ? "aws"
+                        : (string.Equals(epMinioTarget, "kadirserver", StringComparison.OrdinalIgnoreCase)
+                            ? "kadirserver"
+                            : resolvedCenter);
+                    _minioTarget = resolvedMinio;
                     lock (_stateLock)
                     {
                         _activeCenter = resolvedCenter;
                         foreach (var k in _serviceTargets.Keys.ToList())
-                            _serviceTargets[k] = resolvedCenter;
+                            _serviceTargets[k] = string.Equals(k, "minio", StringComparison.OrdinalIgnoreCase)
+                                ? resolvedMinio
+                                : resolvedCenter;
                     }
                 }
             }
@@ -181,11 +193,17 @@ namespace GameGaraj.WebUI.Services.Concrete
                 return (false, "AWS DB IP adresi (DbCenter:AwsDbHost) henuz tanimlanmamis.");
 
             string? proxyNote = null;
+            var minioTarget = normalizedTargets.TryGetValue("minio", out var mt) ? mt : "kadirserver";
+            _minioTarget = minioTarget;
+
             if (File.Exists(K8sTokenPath))
             {
-                var majorityCenter = normalizedTargets.Values.All(v => v == "aws") ? "aws" : "kadirserver";
+                var dbTargets = normalizedTargets
+                    .Where(kv => !string.Equals(kv.Key, "minio", StringComparison.OrdinalIgnoreCase))
+                    .Select(kv => kv.Value);
+                var majorityCenter = dbTargets.All(v => v == "aws") ? "aws" : "kadirserver";
                 var targetHost = majorityCenter == "aws" ? _settings.AwsDbHost : _settings.KadirServerHost;
-                var patched = await TryPatchK8sEndpointIpAsync(targetHost, ct);
+                var patched = await TryPatchK8sEndpointIpAsync(targetHost, minioTarget, ct);
                 if (!patched)
                     return (false, "Kubernetes Endpoints guncellenemedi (RBAC veya erisim hatasi).");
             }
@@ -446,34 +464,48 @@ namespace GameGaraj.WebUI.Services.Concrete
             }
         }
 
-        private async Task<string?> TryGetK8sEndpointIpAsync(CancellationToken ct)
+        private async Task<(string? Ip, string? MinioTarget)> TryGetK8sEndpointInfoAsync(CancellationToken ct)
         {
             try
             {
                 using var http = CreateK8sHttpClient();
                 var url = $"https://kubernetes.default.svc/api/v1/namespaces/{_settings.K8sNamespace}/endpoints/{_settings.K8sEndpointName}";
                 var resp = await http.GetAsync(url, ct);
-                if (!resp.IsSuccessStatusCode) return null;
+                if (!resp.IsSuccessStatusCode) return (null, null);
 
                 using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+                string? ip = null;
+                string? minioTarget = null;
+
                 if (doc.RootElement.TryGetProperty("subsets", out var subsets) && subsets.GetArrayLength() > 0)
                 {
                     var addresses = subsets[0].GetProperty("addresses");
                     if (addresses.GetArrayLength() > 0)
-                        return addresses[0].GetProperty("ip").GetString();
+                        ip = addresses[0].GetProperty("ip").GetString();
                 }
+
+                if (doc.RootElement.TryGetProperty("metadata", out var meta) &&
+                    meta.TryGetProperty("annotations", out var annotations) &&
+                    annotations.TryGetProperty(MinioTargetAnnotation, out var mtProp))
+                {
+                    minioTarget = mtProp.GetString();
+                }
+
+                return (ip, minioTarget);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "K8s Endpoints okunamadi");
             }
-            return null;
+            return (null, null);
         }
 
-        private async Task<bool> TryPatchK8sEndpointIpAsync(string newIp, CancellationToken ct)
+        private async Task<bool> TryPatchK8sEndpointIpAsync(string newIp, string minioTarget, CancellationToken ct)
         {
             try
             {
+                var (previousIp, _) = await TryGetK8sEndpointInfoAsync(ct);
+
                 using var http = CreateK8sHttpClient();
                 var url = $"https://kubernetes.default.svc/api/v1/namespaces/{_settings.K8sNamespace}/endpoints/{_settings.K8sEndpointName}";
                 var ports = _settings.Services
@@ -485,6 +517,13 @@ namespace GameGaraj.WebUI.Services.Concrete
                     });
                 var patchBody = new
                 {
+                    metadata = new
+                    {
+                        annotations = new Dictionary<string, string>
+                        {
+                            [MinioTargetAnnotation] = minioTarget
+                        }
+                    },
                     subsets = new[]
                     {
                         new
@@ -502,7 +541,10 @@ namespace GameGaraj.WebUI.Services.Concrete
                 var resp = await http.SendAsync(req, ct);
                 if (!resp.IsSuccessStatusCode) return false;
 
-                await TryRestartK8sDeploymentsAsync(http, ct);
+                if (!string.Equals(previousIp, newIp, StringComparison.OrdinalIgnoreCase))
+                {
+                    await TryRestartK8sDeploymentsAsync(http, ct);
+                }
                 return true;
             }
             catch (Exception ex)
@@ -1007,6 +1049,155 @@ namespace GameGaraj.WebUI.Services.Concrete
             });
 
             return (true, "Görsel senkronizasyonu arka planda başlatıldı.");
+        }
+
+        public bool IsMediaUsingS3()
+        {
+            return string.Equals(_minioTarget, "aws", StringComparison.OrdinalIgnoreCase) || !_kadirMinioHealthy;
+        }
+
+        public string GetEffectivePhotoBaseUrl(string? configuredPhotoBaseUrl)
+        {
+            if (IsMediaUsingS3())
+                return "/media";
+
+            return string.IsNullOrWhiteSpace(configuredPhotoBaseUrl)
+                ? "/media"
+                : configuredPhotoBaseUrl;
+        }
+
+        public async Task RefreshMediaFailoverStateAsync(CancellationToken ct = default)
+        {
+            if (File.Exists(K8sTokenPath))
+            {
+                var (epIp, epMinioTarget) = await TryGetK8sEndpointInfoAsync(ct);
+                if (!string.IsNullOrWhiteSpace(epMinioTarget))
+                {
+                    _minioTarget = string.Equals(epMinioTarget, "aws", StringComparison.OrdinalIgnoreCase)
+                        ? "aws"
+                        : "kadirserver";
+                }
+                else if (!string.IsNullOrWhiteSpace(epIp))
+                {
+                    _minioTarget = string.Equals(epIp, _settings.AwsDbHost, StringComparison.OrdinalIgnoreCase)
+                        ? "aws"
+                        : "kadirserver";
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(_settings.KadirMinioHealthUrl))
+            {
+                _kadirMinioHealthy = false;
+                return;
+            }
+
+            var healthy = await CheckHttpHealthAsync(_settings.KadirMinioHealthUrl, ct);
+            if (_kadirMinioHealthy != healthy)
+            {
+                _logger.LogWarning("[DbCenter] KadirServer MinIO saglik durumu degisti: {Healthy} (aktif hedef: {Target})", healthy, _minioTarget);
+                _kadirMinioHealthy = healthy;
+            }
+        }
+
+        public async Task<(Stream Stream, string ContentType, IDisposable Owner)?> OpenMediaStreamAsync(string relativeKey, CancellationToken ct = default)
+        {
+            var normalizedKey = (relativeKey ?? string.Empty).TrimStart('/').Replace('\\', '/');
+            if (string.IsNullOrWhiteSpace(normalizedKey) || normalizedKey.Contains("..", StringComparison.Ordinal))
+                return null;
+
+            if (!IsMediaUsingS3())
+            {
+                var fromMinio = await TryOpenFromMinioAsync(normalizedKey, ct);
+                if (fromMinio != null)
+                    return fromMinio;
+            }
+
+            var fromS3 = await TryOpenFromS3Async(normalizedKey, ct);
+            if (fromS3 != null)
+                return fromS3;
+
+            if (IsMediaUsingS3())
+                return await TryOpenFromMinioAsync(normalizedKey, ct);
+
+            return null;
+        }
+
+        private async Task<(Stream Stream, string ContentType, IDisposable Owner)?> TryOpenFromS3Async(string normalizedKey, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(_settings.S3BucketName))
+                return null;
+
+            var mediaPrefix = string.IsNullOrWhiteSpace(_settings.S3MediaPrefix) ? "gamegaraj-media/" : _settings.S3MediaPrefix;
+            if (!mediaPrefix.EndsWith('/')) mediaPrefix += "/";
+
+            var s3 = CreateS3Client();
+            try
+            {
+                var resp = await s3.GetObjectAsync(_settings.S3BucketName, mediaPrefix + normalizedKey, ct);
+                var contentType = ResolveMediaContentType(normalizedKey, resp.Headers?.ContentType);
+                return (resp.ResponseStream, contentType, new CompositeDisposable(resp, s3));
+            }
+            catch (Exception ex)
+            {
+                s3.Dispose();
+                _logger.LogDebug(ex, "[MediaProxy] S3 okuma basarisiz: {Key}", normalizedKey);
+                return null;
+            }
+        }
+
+        private async Task<(Stream Stream, string ContentType, IDisposable Owner)?> TryOpenFromMinioAsync(string normalizedKey, CancellationToken ct)
+        {
+            try
+            {
+                var minio = CreateMinioClient();
+                try
+                {
+                    var resp = await minio.GetObjectAsync(_settings.MinioBucketName, normalizedKey, ct);
+                    var contentType = ResolveMediaContentType(normalizedKey, resp.Headers?.ContentType);
+                    return (resp.ResponseStream, contentType, new CompositeDisposable(resp, minio));
+                }
+                catch
+                {
+                    minio.Dispose();
+                    throw;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "[MediaProxy] MinIO okuma basarisiz: {Key}", normalizedKey);
+                return null;
+            }
+        }
+
+        private static string ResolveMediaContentType(string key, string? headerContentType)
+        {
+            if (!string.IsNullOrWhiteSpace(headerContentType) &&
+                !string.Equals(headerContentType, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
+            {
+                return headerContentType;
+            }
+
+            return Path.GetExtension(key).ToLowerInvariant() switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                ".svg" => "image/svg+xml",
+                ".pdf" => "application/pdf",
+                _ => "application/octet-stream"
+            };
+        }
+
+        private sealed class CompositeDisposable(params IDisposable[] items) : IDisposable
+        {
+            public void Dispose()
+            {
+                foreach (var item in items)
+                {
+                    try { item.Dispose(); } catch { }
+                }
+            }
         }
     }
 }

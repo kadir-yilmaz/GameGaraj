@@ -13,12 +13,14 @@ namespace GameGaraj.WebUI.Services.Concrete
         private readonly ILogger<SearchService> _logger;
         private readonly JsonSerializerOptions _jsonOptions;
         private readonly ServiceApiSettings _settings;
+        private readonly DbCenterService _dbCenterService;
 
-        public SearchService(HttpClient httpClient, ILogger<SearchService> logger, IOptions<ServiceApiSettings> settings)
+        public SearchService(HttpClient httpClient, ILogger<SearchService> logger, IOptions<ServiceApiSettings> settings, DbCenterService dbCenterService)
         {
             _httpClient = httpClient;
             _logger = logger;
             _settings = settings.Value;
+            _dbCenterService = dbCenterService;
             _jsonOptions = new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true
@@ -256,9 +258,9 @@ namespace GameGaraj.WebUI.Services.Concrete
 
             for (int i = 0; i < product.ImageUrls.Count; i++)
             {
-                if (!product.ImageUrls[i].StartsWith("http"))
+                if (!product.ImageUrls[i].StartsWith("http") && !product.ImageUrls[i].StartsWith("/"))
                 {
-                    var imgBase = _settings.PhotoBaseUrl;
+                    var imgBase = _dbCenterService.GetEffectivePhotoBaseUrl(_settings.PhotoBaseUrl);
                     var baseUrl = imgBase.EndsWith("/") ? imgBase : imgBase + "/";
                     var path = product.ImageUrls[i].StartsWith("/") ? product.ImageUrls[i].Substring(1) : product.ImageUrls[i];
                     product.ImageUrls[i] = baseUrl + path;

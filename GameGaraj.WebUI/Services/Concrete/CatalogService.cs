@@ -15,12 +15,14 @@ namespace GameGaraj.WebUI.Services.Concrete
         private readonly HttpClient _httpClient;
         private readonly ILogger<CatalogService> _logger;
         private readonly ServiceApiSettings _settings; // Added
+        private readonly DbCenterService _dbCenterService;
 
-        public CatalogService(HttpClient httpClient, ILogger<CatalogService> logger, IOptions<ServiceApiSettings> settings) // Modified constructor
+        public CatalogService(HttpClient httpClient, ILogger<CatalogService> logger, IOptions<ServiceApiSettings> settings, DbCenterService dbCenterService) // Modified constructor
         {
             _httpClient = httpClient;
             _logger = logger;
             _settings = settings.Value; // Initialized settings
+            _dbCenterService = dbCenterService;
         }
 
         private static string NormalizeSearchText(string value)
@@ -104,10 +106,10 @@ namespace GameGaraj.WebUI.Services.Concrete
 
             for (int i = 0; i < product.ImageUrls.Count; i++)
             {
-                if (!product.ImageUrls[i].StartsWith("http"))
+                if (!product.ImageUrls[i].StartsWith("http") && !product.ImageUrls[i].StartsWith("/"))
                 {
                     // Ensure setting has trailing slash or relative path doesn't start with slash
-                    var imgBase = _settings.PhotoBaseUrl;
+                    var imgBase = _dbCenterService.GetEffectivePhotoBaseUrl(_settings.PhotoBaseUrl);
                     var baseUrl = imgBase.EndsWith("/") ? imgBase : imgBase + "/";
                     var path = product.ImageUrls[i].StartsWith("/") ? product.ImageUrls[i].Substring(1) : product.ImageUrls[i];
                     product.ImageUrls[i] = baseUrl + path;
@@ -532,7 +534,7 @@ namespace GameGaraj.WebUI.Services.Concrete
                     }
                     else if (!suggestion.ImageUrl.StartsWith("http") && !suggestion.ImageUrl.StartsWith("/"))
                     {
-                        var imageBaseUrl = _settings.PhotoBaseUrl;
+                        var imageBaseUrl = _dbCenterService.GetEffectivePhotoBaseUrl(_settings.PhotoBaseUrl);
 
                         suggestion.ImageUrl = $"{imageBaseUrl.TrimEnd('/')}/{suggestion.ImageUrl.TrimStart('/')}";
                     }
