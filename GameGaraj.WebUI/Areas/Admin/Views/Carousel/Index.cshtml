@@ -190,15 +190,15 @@
 <!-- Slayt Ekle / Düzenle Popup Modal -->
 <div class="modal fade" id="carouselSlideModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header bg-dark text-white py-3">
+        <form asp-area="Admin" asp-controller="Carousel" asp-action="Create" method="post" enctype="multipart/form-data" id="addCarouselForm"
+              class="modal-content border-0 shadow-lg rounded-4 overflow-hidden" style="max-height: 90vh;">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="slideId" value="0" />
+            <div class="modal-header bg-dark text-white py-3 flex-shrink-0">
                 <h5 class="modal-title" id="formHeaderTitle"><i class="fas fa-plus-circle me-2"></i>Yeni Carousel Slaytı</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
             </div>
-            <form asp-area="Admin" asp-controller="Carousel" asp-action="Create" method="post" enctype="multipart/form-data" id="addCarouselForm">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="id" id="slideId" value="0" />
-                <div class="modal-body p-4">
+            <div class="modal-body p-4" style="overflow-y: auto;">
                     <!-- Canlı Önizleme -->
                     <div class="mb-3">
                         <label class="form-label fw-bold small text-uppercase text-muted">Canlı Önizleme</label>
@@ -303,14 +303,13 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-light">
+                <div class="modal-footer bg-light flex-shrink-0">
                     <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">İptal</button>
                     <button type="submit" id="btnSaveSlide" class="btn btn-danger rounded-pill px-4 fw-bold">
                         <i class="fas fa-save me-2"></i>Slaytı Kaydet
                     </button>
                 </div>
             </form>
-        </div>
     </div>
 </div>
 
