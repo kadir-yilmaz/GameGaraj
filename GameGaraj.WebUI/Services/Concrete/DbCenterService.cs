@@ -754,6 +754,9 @@ namespace GameGaraj.WebUI.Services.Concrete
                     var relativeKey = !string.IsNullOrEmpty(prefix) && obj.Key.StartsWith(prefix, StringComparison.Ordinal)
                         ? obj.Key[prefix.Length..]
                         : obj.Key;
+                    if (relativeKey.StartsWith("invoices/", StringComparison.OrdinalIgnoreCase) ||
+                        relativeKey.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                        continue;
                     result[relativeKey] = obj;
                 }
                 token = resp.IsTruncated == true ? resp.NextContinuationToken : null;
