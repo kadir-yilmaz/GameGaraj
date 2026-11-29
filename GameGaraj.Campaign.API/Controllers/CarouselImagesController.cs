@@ -42,6 +42,17 @@ namespace GameGaraj.Campaign.API.Controllers
             return Created("", image);
         }
 
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Update(int id, [FromBody] CarouselImage image)
+        {
+            image.Id = id;
+            var result = await _carouselService.UpdateAsync(image);
+            if (!result)
+                return NotFound($"ID: {id} ile carousel görseli bulunamadı veya güncellenemedi.");
+
+            return Ok(image);
+        }
+
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {

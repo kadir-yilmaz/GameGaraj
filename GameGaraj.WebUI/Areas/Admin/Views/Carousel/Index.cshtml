@@ -38,12 +38,14 @@
     <!-- Sol: Yeni Slayt Formu -->
     <div class="col-lg-5">
         <div class="card border-0 shadow-sm rounded-3">
-            <div class="card-header bg-dark text-white py-3 rounded-top">
-                <h5 class="card-title mb-0"><i class="fas fa-plus-circle me-2"></i>Yeni Carousel Slaytı</h5>
+            <div class="card-header bg-dark text-white py-3 rounded-top d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0" id="formHeaderTitle"><i class="fas fa-plus-circle me-2"></i>Yeni Carousel Slaytı</h5>
+                <button type="button" id="btnCancelEdit" class="btn btn-outline-light btn-sm d-none py-0 px-2">İptal</button>
             </div>
             <div class="card-body p-4">
                 <form asp-area="Admin" asp-controller="Carousel" asp-action="Create" method="post" enctype="multipart/form-data" id="addCarouselForm">
                     @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" id="slideId" value="0" />
 
                     <!-- Canlı Önizleme -->
                     <div class="mb-3">
@@ -153,7 +155,7 @@
                     </div>
 
                     <div class="d-grid">
-                        <button type="submit" class="btn btn-danger py-2 rounded-pill fw-bold">
+                        <button type="submit" id="btnSaveSlide" class="btn btn-danger py-2 rounded-pill fw-bold">
                             <i class="fas fa-save me-2"></i>Slaytı Kaydet
                         </button>
                     </div>
@@ -202,15 +204,32 @@
                                                     <span class="badge bg-info text-dark ms-1"><i class="fas fa-box me-1"></i>@prodCount Ürün</span>
                                                 }
                                             </div>
-                                            <form asp-area="Admin" asp-controller="Carousel" asp-action="Delete" method="post" class="m-0"
-                                                  onsubmit="return confirm('Bu carousel slaytını silmek istediğinize emin misiniz?');">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="id" value="@item.Id" />
-                                                <input type="hidden" name="imageUrl" value="@item.ImageUrl" />
-                                                <button type="submit" class="btn btn-danger btn-sm rounded-circle" title="Sil">
-                                                    <i class="fas fa-trash fa-fw"></i>
+                                            <div class="d-flex gap-1">
+                                                <button type="button"
+                                                        class="btn btn-light btn-sm rounded-circle btn-edit-slide"
+                                                        title="Düzenle"
+                                                        data-id="@item.Id"
+                                                        data-title="@item.Title"
+                                                        data-subtitle="@item.Subtitle"
+                                                        data-badge="@item.BadgeText"
+                                                        data-bg="@item.BackgroundColor"
+                                                        data-target-url="@item.TargetUrl"
+                                                        data-btn-text="@item.ButtonText"
+                                                        data-image-url="@item.ImageUrl"
+                                                        data-product-ids="@item.ProductIds"
+                                                        data-order="@item.DisplayOrder">
+                                                    <i class="fas fa-pen fa-fw text-primary"></i>
                                                 </button>
-                                            </form>
+                                                <form asp-area="Admin" asp-controller="Carousel" asp-action="Delete" method="post" class="m-0"
+                                                      onsubmit="return confirm('Bu carousel slaytını silmek istediğinize emin misiniz?');">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="id" value="@item.Id" />
+                                                    <input type="hidden" name="imageUrl" value="@item.ImageUrl" />
+                                                    <button type="submit" class="btn btn-danger btn-sm rounded-circle" title="Sil">
+                                                        <i class="fas fa-trash fa-fw"></i>
+                                                    </button>
+                                                </form>
+                                            </div>
                                         </div>
                                         <h5 class="fw-bold mt-2 mb-1">@(string.IsNullOrWhiteSpace(item.Title) ? "(Başlıksız Görsel Slayt)" : item.Title)</h5>
                                         @if (!string.IsNullOrWhiteSpace(item.Subtitle))
@@ -456,6 +475,67 @@
                     searchResults.classList.add('d-none');
                 }
             });
+
+            // Düzenle (Edit) Modu
+            const slideIdInput = document.getElementById('slideId');
+            const displayOrderInput = document.getElementById('displayOrder');
+            const targetUrlInput = document.getElementById('targetUrl');
+            const formHeaderTitle = document.getElementById('formHeaderTitle');
+            const btnCancelEdit = document.getElementById('btnCancelEdit');
+            const btnSaveSlide = document.getElementById('btnSaveSlide');
+
+            function resetFormToCreate() {
+                slideIdInput.value = '0';
+                titleInput.value = '';
+                subtitleInput.value = '';
+                badgeInput.value = 'Öne Çıkan';
+                bgInput.value = 'linear-gradient(135deg, #1e1b4b 0%, #4338ca 55%, #0f172a 100%)';
+                targetUrlInput.value = '';
+                btnTextInput.value = 'Keşfet';
+                displayOrderInput.value = '0';
+                selectedProducts = [];
+                renderSelectedProducts();
+                typeNone.checked = true;
+                syncImageMode();
+                formHeaderTitle.innerHTML = '<i class="fas fa-plus-circle me-2"></i>Yeni Carousel Slaytı';
+                btnSaveSlide.innerHTML = '<i class="fas fa-save me-2"></i>Slaytı Kaydet';
+                btnCancelEdit.classList.add('d-none');
+            }
+
+            document.querySelectorAll('.btn-edit-slide').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    slideIdInput.value = btn.dataset.id || '0';
+                    titleInput.value = btn.dataset.title || '';
+                    subtitleInput.value = btn.dataset.subtitle || '';
+                    badgeInput.value = btn.dataset.badge || '';
+                    bgInput.value = btn.dataset.bg || 'linear-gradient(135deg, #1e1b4b 0%, #4338ca 55%, #0f172a 100%)';
+                    targetUrlInput.value = btn.dataset.targetUrl || '';
+                    btnTextInput.value = btn.dataset.btnText || 'Keşfet';
+                    displayOrderInput.value = btn.dataset.order || '0';
+
+                    const imgUrl = btn.dataset.imageUrl || '';
+                    if (imgUrl) {
+                        typeUrl.checked = true;
+                        syncImageMode();
+                        imageUrlInput.value = imgUrl;
+                    } else {
+                        typeNone.checked = true;
+                        syncImageMode();
+                    }
+
+                    const rawIds = (btn.dataset.productIds || '').split(',').map(s => s.trim()).filter(Boolean);
+                    selectedProducts = rawIds.map(id => ({ id, name: 'Ürün #' + id.substring(0, 8), brand: '' }));
+                    renderSelectedProducts();
+
+                    formHeaderTitle.innerHTML = `<i class="fas fa-pen me-2"></i>Slaytı Düzenle (#${btn.dataset.id})`;
+                    btnSaveSlide.innerHTML = '<i class="fas fa-check me-2"></i>Değişiklikleri Güncelle';
+                    btnCancelEdit.classList.remove('d-none');
+                    updatePreview();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                });
+            });
+
+            btnCancelEdit?.addEventListener('click', resetFormToCreate);
         });
     </script>
 }

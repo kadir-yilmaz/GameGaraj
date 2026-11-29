@@ -80,6 +80,7 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(
+            int id,
             IFormFile? photo,
             string? imageUrl,
             string? title,
@@ -129,6 +130,7 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
 
             var model = new CarouselImageViewModel
             {
+                Id = id,
                 ImageUrl = finalImageUrl,
                 Title = title?.Trim() ?? string.Empty,
                 Subtitle = subtitle?.Trim() ?? string.Empty,
@@ -143,14 +145,20 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
                 CreatedTime = DateTime.UtcNow
             };
 
-            var success = await _campaignService.CreateCarouselImageAsync(model);
-            if (success)
+            bool success;
+            if (id > 0)
             {
-                TempData["Success"] = "Carousel slaytı başarıyla eklendi.";
+                success = await _campaignService.UpdateCarouselImageAsync(model);
+                TempData[success ? "Success" : "Error"] = success
+                    ? $"Carousel slaytı (#{id}) başarıyla güncellendi."
+                    : "Carousel slaytı güncellenemedi.";
             }
             else
             {
-                TempData["Error"] = "Carousel slaytı veritabanına kaydedilemedi.";
+                success = await _campaignService.CreateCarouselImageAsync(model);
+                TempData[success ? "Success" : "Error"] = success
+                    ? "Carousel slaytı başarıyla eklendi."
+                    : "Carousel slaytı veritabanına kaydedilemedi.";
             }
 
             return RedirectToAction(nameof(Index));

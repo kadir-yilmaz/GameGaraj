@@ -509,6 +509,22 @@ namespace GameGaraj.WebUI.Services.Concrete
             }
         }
 
+        public async Task<bool> UpdateCarouselImageAsync(CarouselImageViewModel input)
+        {
+            try
+            {
+                var json = JsonSerializer.Serialize(input);
+                var content = new StringContent(json, Encoding.UTF8, "application/json");
+                var response = await _httpClient.PutAsync($"carouselimages/{input.Id}", content);
+                return response.IsSuccessStatusCode;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[CampaignService] UpdateCarouselImageAsync hatası — ID: {Id}", input.Id);
+                return false;
+            }
+        }
+
         public async Task<bool> DeleteCarouselImageAsync(int id)
         {
             try

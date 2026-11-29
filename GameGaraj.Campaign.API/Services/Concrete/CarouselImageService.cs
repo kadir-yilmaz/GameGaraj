@@ -61,6 +61,39 @@ namespace GameGaraj.Campaign.API.Services.Concrete
             return affectedRows > 0;
         }
 
+        public async Task<bool> UpdateAsync(CarouselImage image)
+        {
+            const string query = @"
+                UPDATE CarouselImages
+                SET ImageUrl = @ImageUrl,
+                    Title = @Title,
+                    Subtitle = @Subtitle,
+                    BadgeText = @BadgeText,
+                    BackgroundColor = @BackgroundColor,
+                    TargetUrl = @TargetUrl,
+                    ButtonText = @ButtonText,
+                    ProductIds = @ProductIds,
+                    DisplayOrder = @DisplayOrder
+                WHERE Id = @Id";
+            using var connection = CreateConnection();
+            var affectedRows = await connection.ExecuteAsync(query, new
+            {
+                image.Id,
+                ImageUrl = image.ImageUrl ?? string.Empty,
+                Title = image.Title ?? string.Empty,
+                Subtitle = image.Subtitle ?? string.Empty,
+                BadgeText = image.BadgeText ?? string.Empty,
+                BackgroundColor = string.IsNullOrWhiteSpace(image.BackgroundColor)
+                    ? "linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #0f172a 100%)"
+                    : image.BackgroundColor,
+                TargetUrl = image.TargetUrl ?? string.Empty,
+                ButtonText = string.IsNullOrWhiteSpace(image.ButtonText) ? "Keşfet" : image.ButtonText,
+                ProductIds = image.ProductIds ?? string.Empty,
+                image.DisplayOrder
+            });
+            return affectedRows > 0;
+        }
+
         public async Task<bool> DeleteAsync(int id)
         {
             const string query = "DELETE FROM CarouselImages WHERE Id = @Id";

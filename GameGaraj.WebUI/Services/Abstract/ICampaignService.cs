@@ -50,6 +50,7 @@ namespace GameGaraj.WebUI.Services.Abstract
         // --- CAROUSEL IMAGES ---
         Task<List<CarouselImageViewModel>> GetCarouselImagesAsync();
         Task<bool> CreateCarouselImageAsync(CarouselImageViewModel input);
+        Task<bool> UpdateCarouselImageAsync(CarouselImageViewModel input);
         Task<bool> DeleteCarouselImageAsync(int id);
     }
 }
