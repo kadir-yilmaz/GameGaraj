@@ -31,6 +31,10 @@ namespace GameGaraj.WebUI.Services.Concrete
             ILogger<DbCenterService> logger)
         {
             _settings = settings.Value;
+            _settings.Services = _settings.Services
+                .GroupBy(s => s.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.Last())
+                .ToList();
             _configuration = configuration;
             _env = env;
             _logger = logger;
