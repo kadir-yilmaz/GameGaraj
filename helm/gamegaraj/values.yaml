@@ -97,6 +97,7 @@ services:
   catalog-api:
     image: "ghcr.io/kadir-yilmaz/gamegaraj/catalog-api:375f634-172-1"
     replicas: 2
+    whenUnsatisfiable: ScheduleAnyway
     hpa:
       enabled: true
       minReplicas: 2
