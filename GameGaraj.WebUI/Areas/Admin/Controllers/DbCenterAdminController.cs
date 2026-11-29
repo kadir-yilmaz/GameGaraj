@@ -74,5 +74,26 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
             TempData[success ? "DbCenterSuccess" : "DbCenterError"] = message;
             return RedirectToAction(nameof(Index));
         }
+
+        [HttpGet]
+        public async Task<IActionResult> CompareMedia(CancellationToken ct)
+        {
+            var diff = await _dbCenterService.CompareMinioAndS3Async(ct);
+            return Json(diff);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult StartMediaSync([FromForm] string direction = "minio-to-s3")
+        {
+            var (started, message) = _dbCenterService.StartMediaSync(direction);
+            return Json(new { started, message, progress = _dbCenterService.GetMediaSyncProgress() });
+        }
+
+        [HttpGet]
+        public IActionResult MediaSyncStatus()
+        {
+            return Json(_dbCenterService.GetMediaSyncProgress());
+        }
     }
 }

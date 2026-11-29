@@ -288,6 +288,8 @@ services:
       ConnectionStrings__Redis: redis-connection
       SMTP_USERNAME: smtp-username
       SMTP_PASSWORD: smtp-password
+      DbCenter__MinioAccessKey: minio-access-key
+      DbCenter__MinioSecretKey: minio-secret-key
     optionalSecretEnv:
       KEYCLOAK_ADMIN_USERNAME: keycloak-admin-username
       KEYCLOAK_ADMIN_PASSWORD: keycloak-admin-password

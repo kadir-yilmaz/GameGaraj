@@ -429,4 +429,302 @@
             </div>
         </div>
     </div>
+
+    <!-- MinIO <-> AWS S3 Görsel Senkronizasyonu -->
+    <div class="card border-0 shadow-sm mt-4" style="border-radius: 14px; overflow: hidden;">
+        <div class="card-header bg-white py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+            <div>
+                <h6 class="mb-0 fw-bold">
+                    <i class="fas fa-images me-2 text-primary"></i>MinIO ↔ AWS S3 Görsel Senkronizasyonu
+                </h6>
+                <small class="text-muted">Aynı dosyalar (isim + boyut eşit) otomatik atlanır; yalnızca eksik/farklı dosyaları görüp onaylayarak aktarabilirsiniz.</small>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" id="btnScanMediaDiff" class="btn btn-outline-primary btn-sm fw-semibold">
+                    <i class="fas fa-search me-1"></i> Farkları Tara
+                </button>
+                <button type="button" id="btnSyncMinioToS3" class="btn btn-warning btn-sm fw-semibold d-none">
+                    <i class="fas fa-cloud-upload-alt me-1"></i> S3'e Gönder (<span id="countMissingS3Btn">0</span>)
+                </button>
+                <button type="button" id="btnSyncS3ToMinio" class="btn btn-success btn-sm fw-semibold d-none">
+                    <i class="fas fa-cloud-download-alt me-1"></i> MinIO'ya Çek (<span id="countOnlyS3Btn">0</span>)
+                </button>
+            </div>
+        </div>
+        <div class="card-body p-4">
+            <form id="mediaSyncTokenForm" class="d-none">@Html.AntiForgeryToken()</form>
+
+            <!-- Hata / Bilgi Kutusu -->
+            <div id="mediaSyncAlert" class="alert d-none mb-3" role="alert"></div>
+
+            <!-- Canlı İlerleme Çubuğu -->
+            <div id="mediaSyncProgressBox" class="d-none mb-3 p-3 rounded-3 bg-light border">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span id="mediaSyncStatusText" class="fw-semibold small text-dark">Hazırlanıyor...</span>
+                    <span id="mediaSyncCounterText" class="badge bg-primary">0 / 0</span>
+                </div>
+                <div class="progress" style="height: 10px;">
+                    <div id="mediaSyncProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-warning" style="width: 0%;"></div>
+                </div>
+                <div id="mediaSyncCurrentFile" class="small text-muted mt-1 text-truncate"></div>
+            </div>
+
+            <!-- Özet Kartları -->
+            <div id="mediaDiffSummary" class="row g-3 mb-3 d-none">
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 border bg-warning bg-opacity-10">
+                        <div class="small text-muted fw-semibold">S3'TE EKSİK (GÖNDERİLECEK)</div>
+                        <div class="fs-4 fw-bold text-dark"><span id="sumMissingS3Count">0</span> Dosya</div>
+                        <div class="small text-muted" id="sumMissingS3Size">0 B</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 border bg-success bg-opacity-10">
+                        <div class="small text-muted fw-semibold">AYNI (ATLANACAK)</div>
+                        <div class="fs-4 fw-bold text-success"><span id="sumSyncedCount">0</span> Dosya</div>
+                        <div class="small text-muted" id="sumSyncedSize">0 B</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 border bg-info bg-opacity-10">
+                        <div class="small text-muted fw-semibold">SADECE S3'TE (MİNİO'DA YOK)</div>
+                        <div class="fs-4 fw-bold text-primary"><span id="sumOnlyS3Count">0</span> Dosya</div>
+                        <div class="small text-muted" id="sumOnlyS3Size">0 B</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Eksik Dosya Listeleri (Sekmeli) -->
+            <div id="mediaDiffTables" class="d-none">
+                <ul class="nav nav-tabs mb-2" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active small fw-semibold" data-bs-toggle="tab" data-bs-target="#tabMissingInS3" type="button" role="tab">
+                            S3'te Olmayanlar (<span id="tabCountMissingS3">0</span>)
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link small fw-semibold" data-bs-toggle="tab" data-bs-target="#tabOnlyInS3" type="button" role="tab">
+                            MinIO'da Olmayanlar (<span id="tabCountOnlyS3">0</span>)
+                        </button>
+                    </li>
+                </ul>
+                <div class="tab-content border border-top-0 rounded-bottom p-2" style="max-height: 280px; overflow-y: auto;">
+                    <div class="tab-pane fade show active" id="tabMissingInS3" role="tabpanel">
+                        <table class="table table-sm table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Dosya Yolu</th>
+                                    <th>Durum</th>
+                                    <th class="text-end">Boyut</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyMissingInS3"></tbody>
+                        </table>
+                    </div>
+                    <div class="tab-pane fade" id="tabOnlyInS3" role="tabpanel">
+                        <table class="table table-sm table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Dosya Yolu</th>
+                                    <th>Durum</th>
+                                    <th class="text-end">Boyut</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyOnlyInS3"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="mediaDiffPlaceholder" class="text-center py-3 text-muted small">
+                <i class="fas fa-exchange-alt me-1"></i> MinIO ve AWS S3 arasındaki görsel farklarını görmek için <strong>Farkları Tara</strong> butonuna basın.
+            </div>
+        </div>
+    </div>
 </div>
+
+<!-- Onay Modalı -->
+<div class="modal fade" id="mediaSyncConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="fas fa-cloud-upload-alt me-2 text-warning"></i>Görsel Aktarım Onayı</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p id="mediaConfirmText" class="mb-2 fw-semibold"></p>
+                <p id="mediaConfirmSubtext" class="small text-muted mb-0"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Vazgeç</button>
+                <button type="button" id="btnConfirmMediaSync" class="btn btn-warning btn-sm fw-bold">Evet, Başlat</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const btnScan = document.getElementById('btnScanMediaDiff');
+            const btnToS3 = document.getElementById('btnSyncMinioToS3');
+            const btnToMinio = document.getElementById('btnSyncS3ToMinio');
+            const alertBox = document.getElementById('mediaSyncAlert');
+            const summaryBox = document.getElementById('mediaDiffSummary');
+            const tablesBox = document.getElementById('mediaDiffTables');
+            const placeholder = document.getElementById('mediaDiffPlaceholder');
+            const progressBox = document.getElementById('mediaSyncProgressBox');
+            const progressBar = document.getElementById('mediaSyncProgressBar');
+            const statusText = document.getElementById('mediaSyncStatusText');
+            const counterText = document.getElementById('mediaSyncCounterText');
+            const currentFileEl = document.getElementById('mediaSyncCurrentFile');
+
+            let lastDiff = null;
+            let pendingDirection = 'minio-to-s3';
+            let pollTimer = null;
+
+            function fmtBytes(b) {
+                if (!b || b <= 0) return '0 B';
+                if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(2) + ' MB';
+                if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+                return b + ' B';
+            }
+
+            function showAlert(msg, type) {
+                alertBox.className = `alert alert-${type} mb-3`;
+                alertBox.textContent = msg;
+                alertBox.classList.remove('d-none');
+            }
+
+            function renderRows(tbodyId, items, emptyText) {
+                const tb = document.getElementById(tbodyId);
+                if (!items || items.length === 0) {
+                    tb.innerHTML = `<tr><td colspan="3" class="text-center text-muted small py-3">${emptyText}</td></tr>`;
+                    return;
+                }
+                tb.innerHTML = items.map(f => `
+                    <tr>
+                        <td class="small font-monospace text-break">${f.key}</td>
+                        <td><span class="badge bg-warning text-dark" style="font-size:0.7rem;">${f.reason}</span></td>
+                        <td class="text-end small text-muted">${fmtBytes(f.sizeBytes)}</td>
+                    </tr>
+                `).join('');
+            }
+
+            async function scanDiff() {
+                alertBox.classList.add('d-none');
+                btnScan.disabled = true;
+                btnScan.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Taranıyor...';
+                try {
+                    const res = await fetch('@Url.Action("CompareMedia", "DbCenterAdmin", new { area = "Admin" })');
+                    const data = await res.json();
+                    if (!data.success) {
+                        showAlert(data.error || 'Tarama başarısız oldu.', 'danger');
+                        return;
+                    }
+                    lastDiff = data;
+                    placeholder.classList.add('d-none');
+                    summaryBox.classList.remove('d-none');
+                    tablesBox.classList.remove('d-none');
+
+                    const missS3 = data.missingInS3 || [];
+                    const onlyS3 = data.onlyInS3 || [];
+
+                    document.getElementById('sumMissingS3Count').textContent = missS3.length;
+                    document.getElementById('sumMissingS3Size').textContent = fmtBytes(data.missingInS3Bytes);
+                    document.getElementById('sumSyncedCount').textContent = data.alreadySyncedCount || 0;
+                    document.getElementById('sumSyncedSize').textContent = fmtBytes(data.alreadySyncedBytes);
+                    document.getElementById('sumOnlyS3Count').textContent = onlyS3.length;
+                    document.getElementById('sumOnlyS3Size').textContent = fmtBytes(data.onlyInS3Bytes);
+
+                    document.getElementById('tabCountMissingS3').textContent = missS3.length;
+                    document.getElementById('tabCountOnlyS3').textContent = onlyS3.length;
+                    document.getElementById('countMissingS3Btn').textContent = missS3.length;
+                    document.getElementById('countOnlyS3Btn').textContent = onlyS3.length;
+
+                    btnToS3.classList.toggle('d-none', missS3.length === 0);
+                    btnToMinio.classList.toggle('d-none', onlyS3.length === 0);
+
+                    renderRows('tbodyMissingInS3', missS3, 'Harika! MinIO\'daki tüm dosyalar zaten S3\'te mevcut.');
+                    renderRows('tbodyOnlyInS3', onlyS3, 'S3\'te olup MinIO\'da olmayan dosya yok.');
+                } catch (err) {
+                    showAlert('Tarama sırasında bağlantı hatası oluştu: ' + err.message, 'danger');
+                } finally {
+                    btnScan.disabled = false;
+                    btnScan.innerHTML = '<i class="fas fa-search me-1"></i> Farkları Tara';
+                }
+            }
+
+            function openConfirm(direction) {
+                if (!lastDiff) return;
+                pendingDirection = direction;
+                const isToS3 = direction === 'minio-to-s3';
+                const count = isToS3 ? (lastDiff.missingInS3?.length || 0) : (lastDiff.onlyInS3?.length || 0);
+                const bytes = isToS3 ? lastDiff.missingInS3Bytes : lastDiff.onlyInS3Bytes;
+                const skipped = lastDiff.alreadySyncedCount || 0;
+
+                document.getElementById('mediaConfirmText').textContent = isToS3
+                    ? `${count} adet dosya (${fmtBytes(bytes)}) MinIO'dan AWS S3'e gönderilecek. Kabul ediyor musunuz?`
+                    : `${count} adet dosya (${fmtBytes(bytes)}) AWS S3'ten MinIO'ya çekilecek. Kabul ediyor musunuz?`;
+                document.getElementById('mediaConfirmSubtext').textContent =
+                    `Aynı olan ${skipped} dosya tekrar gönderilmeyecek (otomatik atlanacak).`;
+
+                const modal = new bootstrap.Modal(document.getElementById('mediaSyncConfirmModal'));
+                modal.show();
+            }
+
+            async function startSync() {
+                const modalEl = document.getElementById('mediaSyncConfirmModal');
+                bootstrap.Modal.getInstance(modalEl)?.hide();
+
+                const token = document.querySelector('#mediaSyncTokenForm input[name="__RequestVerificationToken"]')?.value || '';
+                const body = new URLSearchParams({ direction: pendingDirection, __RequestVerificationToken: token });
+
+                const res = await fetch('@Url.Action("StartMediaSync", "DbCenterAdmin", new { area = "Admin" })', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: body.toString()
+                });
+                const data = await res.json();
+                if (!data.started) {
+                    showAlert(data.message || 'Başlatılamadı.', 'warning');
+                    return;
+                }
+                progressBox.classList.remove('d-none');
+                pollStatus();
+            }
+
+            async function pollStatus() {
+                clearTimeout(pollTimer);
+                try {
+                    const res = await fetch('@Url.Action("MediaSyncStatus", "DbCenterAdmin", new { area = "Admin" })');
+                    const p = await res.json();
+                    progressBox.classList.remove('d-none');
+                    statusText.textContent = p.status || '';
+                    const total = p.totalCount || 0;
+                    const done = (p.completedCount || 0) + (p.failedCount || 0);
+                    counterText.textContent = `${done} / ${total}`;
+                    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : (p.isRunning ? 10 : 100);
+                    progressBar.style.width = pct + '%';
+                    currentFileEl.textContent = p.currentFile ? ('Aktarılıyor: ' + p.currentFile) : (p.lastError ? ('Son hata: ' + p.lastError) : '');
+
+                    if (p.isRunning) {
+                        pollTimer = setTimeout(pollStatus, 1500);
+                    } else {
+                        progressBar.classList.remove('progress-bar-animated', 'progress-bar-striped');
+                        progressBar.classList.toggle('bg-success', (p.failedCount || 0) === 0);
+                        progressBar.classList.toggle('bg-danger', (p.failedCount || 0) > 0);
+                        scanDiff();
+                    }
+                } catch {
+                    pollTimer = setTimeout(pollStatus, 3000);
+                }
+            }
+
+            btnScan?.addEventListener('click', scanDiff);
+            btnToS3?.addEventListener('click', () => openConfirm('minio-to-s3'));
+            btnToMinio?.addEventListener('click', () => openConfirm('s3-to-minio'));
+            document.getElementById('btnConfirmMediaSync')?.addEventListener('click', startSync);
+        })();
+    </script>
+}

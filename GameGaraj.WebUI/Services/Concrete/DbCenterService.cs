@@ -665,5 +665,296 @@ namespace GameGaraj.WebUI.Services.Concrete
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
             return client;
         }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // MinIO <-> AWS S3 Artimli (Incremental) Gorsel Senkronizasyonu
+        // ═══════════════════════════════════════════════════════════════════════
+        private readonly object _mediaSyncLock = new();
+        private MediaSyncProgress _mediaSyncProgress = new();
+
+        public MediaSyncProgress GetMediaSyncProgress()
+        {
+            lock (_mediaSyncLock)
+            {
+                return new MediaSyncProgress
+                {
+                    IsRunning = _mediaSyncProgress.IsRunning,
+                    Direction = _mediaSyncProgress.Direction,
+                    Status = _mediaSyncProgress.Status,
+                    TotalCount = _mediaSyncProgress.TotalCount,
+                    CompletedCount = _mediaSyncProgress.CompletedCount,
+                    SkippedCount = _mediaSyncProgress.SkippedCount,
+                    FailedCount = _mediaSyncProgress.FailedCount,
+                    CurrentFile = _mediaSyncProgress.CurrentFile,
+                    LastError = _mediaSyncProgress.LastError,
+                    StartedAtUtc = _mediaSyncProgress.StartedAtUtc,
+                    FinishedAtUtc = _mediaSyncProgress.FinishedAtUtc
+                };
+            }
+        }
+
+        private AmazonS3Client CreateMinioClient()
+        {
+            var endpoint = !string.IsNullOrWhiteSpace(_settings.MinioEndpoint)
+                ? _settings.MinioEndpoint
+                : $"http://{_settings.KadirServerHost}:9000";
+            var accessKey = !string.IsNullOrWhiteSpace(_settings.MinioAccessKey)
+                ? _settings.MinioAccessKey
+                : (Environment.GetEnvironmentVariable("Minio__AccessKey") ?? "");
+            var secretKey = !string.IsNullOrWhiteSpace(_settings.MinioSecretKey)
+                ? _settings.MinioSecretKey
+                : (Environment.GetEnvironmentVariable("Minio__SecretKey") ?? "");
+
+            if (string.IsNullOrWhiteSpace(accessKey) || string.IsNullOrWhiteSpace(secretKey))
+                throw new InvalidOperationException("MinIO erisim bilgileri (DbCenter:MinioAccessKey / MinioSecretKey) tanimli degil.");
+
+            var cfg = new AmazonS3Config
+            {
+                ServiceURL = endpoint,
+                ForcePathStyle = true,
+                Timeout = TimeSpan.FromSeconds(30)
+            };
+            return new AmazonS3Client(new Amazon.Runtime.BasicAWSCredentials(accessKey, secretKey), cfg);
+        }
+
+        private static async Task<Dictionary<string, S3Object>> ListAllObjectsAsync(
+            AmazonS3Client client,
+            string bucket,
+            string prefix,
+            CancellationToken ct)
+        {
+            var result = new Dictionary<string, S3Object>(StringComparer.Ordinal);
+            string? token = null;
+            do
+            {
+                var req = new ListObjectsV2Request
+                {
+                    BucketName = bucket,
+                    Prefix = prefix,
+                    ContinuationToken = token
+                };
+                var resp = await client.ListObjectsV2Async(req, ct);
+                foreach (var obj in resp.S3Objects ?? new List<S3Object>())
+                {
+                    if (string.IsNullOrEmpty(obj.Key) || obj.Key.EndsWith('/')) continue;
+                    var relativeKey = !string.IsNullOrEmpty(prefix) && obj.Key.StartsWith(prefix, StringComparison.Ordinal)
+                        ? obj.Key[prefix.Length..]
+                        : obj.Key;
+                    result[relativeKey] = obj;
+                }
+                token = resp.IsTruncated == true ? resp.NextContinuationToken : null;
+            } while (!string.IsNullOrEmpty(token));
+
+            return result;
+        }
+
+        public async Task<MediaSyncDiffResult> CompareMinioAndS3Async(CancellationToken ct = default)
+        {
+            var diff = new MediaSyncDiffResult();
+            try
+            {
+                var mediaPrefix = string.IsNullOrWhiteSpace(_settings.S3MediaPrefix) ? "gamegaraj-media/" : _settings.S3MediaPrefix;
+                if (!mediaPrefix.EndsWith('/')) mediaPrefix += "/";
+
+                using var minio = CreateMinioClient();
+                using var s3 = CreateS3Client();
+
+                var minioTask = ListAllObjectsAsync(minio, _settings.MinioBucketName, string.Empty, ct);
+                var s3Task = ListAllObjectsAsync(s3, _settings.S3BucketName, mediaPrefix, ct);
+                await Task.WhenAll(minioTask, s3Task);
+
+                var minioMap = await minioTask;
+                var s3Map = await s3Task;
+
+                diff.MinioTotalCount = minioMap.Count;
+                diff.S3TotalCount = s3Map.Count;
+
+                foreach (var (key, mObj) in minioMap.OrderBy(kv => kv.Key))
+                {
+                    if (s3Map.TryGetValue(key, out var sObj) && sObj.Size == mObj.Size)
+                    {
+                        diff.AlreadySyncedCount++;
+                        diff.AlreadySyncedBytes += mObj.Size ?? 0;
+                    }
+                    else
+                    {
+                        diff.MissingInS3.Add(new MediaFileItem
+                        {
+                            Key = key,
+                            SizeBytes = mObj.Size ?? 0,
+                            LastModifiedUtc = (mObj.LastModified ?? DateTime.UtcNow).ToUniversalTime(),
+                            Reason = s3Map.ContainsKey(key) ? "Boyut Farklı" : "S3'te Yok"
+                        });
+                    }
+                }
+
+                foreach (var (key, sObj) in s3Map.OrderBy(kv => kv.Key))
+                {
+                    if (!minioMap.ContainsKey(key))
+                    {
+                        diff.OnlyInS3.Add(new MediaFileItem
+                        {
+                            Key = key,
+                            SizeBytes = sObj.Size ?? 0,
+                            LastModifiedUtc = (sObj.LastModified ?? DateTime.UtcNow).ToUniversalTime(),
+                            Reason = "MinIO'da Yok"
+                        });
+                    }
+                }
+
+                diff.Success = true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "[DbCenter] MinIO/S3 karsilastirma hatasi");
+                diff.Success = false;
+                diff.Error = $"Karşılaştırma başarısız: {ex.Message}";
+            }
+            return diff;
+        }
+
+        public (bool Started, string Message) StartMediaSync(string direction)
+        {
+            var normalized = string.Equals(direction, "s3-to-minio", StringComparison.OrdinalIgnoreCase)
+                ? "s3-to-minio"
+                : "minio-to-s3";
+
+            lock (_mediaSyncLock)
+            {
+                if (_mediaSyncProgress.IsRunning)
+                    return (false, "Halihazırda devam eden bir görsel senkronizasyonu var.");
+
+                _mediaSyncProgress = new MediaSyncProgress
+                {
+                    IsRunning = true,
+                    Direction = normalized,
+                    Status = "Farklar taranıyor...",
+                    StartedAtUtc = DateTime.UtcNow
+                };
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var diff = await CompareMinioAndS3Async(CancellationToken.None);
+                    if (!diff.Success)
+                    {
+                        lock (_mediaSyncLock)
+                        {
+                            _mediaSyncProgress.IsRunning = false;
+                            _mediaSyncProgress.Status = "Hata";
+                            _mediaSyncProgress.LastError = diff.Error;
+                            _mediaSyncProgress.FinishedAtUtc = DateTime.UtcNow;
+                        }
+                        return;
+                    }
+
+                    var filesToCopy = normalized == "minio-to-s3" ? diff.MissingInS3 : diff.OnlyInS3;
+                    lock (_mediaSyncLock)
+                    {
+                        _mediaSyncProgress.TotalCount = filesToCopy.Count;
+                        _mediaSyncProgress.SkippedCount = diff.AlreadySyncedCount;
+                        _mediaSyncProgress.Status = filesToCopy.Count == 0
+                            ? "Tüm dosyalar zaten eşit, kopyalanacak fark yok."
+                            : $"Kopyalanıyor (0 / {filesToCopy.Count})...";
+                    }
+
+                    if (filesToCopy.Count == 0)
+                    {
+                        lock (_mediaSyncLock)
+                        {
+                            _mediaSyncProgress.IsRunning = false;
+                            _mediaSyncProgress.FinishedAtUtc = DateTime.UtcNow;
+                        }
+                        return;
+                    }
+
+                    var mediaPrefix = string.IsNullOrWhiteSpace(_settings.S3MediaPrefix) ? "gamegaraj-media/" : _settings.S3MediaPrefix;
+                    if (!mediaPrefix.EndsWith('/')) mediaPrefix += "/";
+
+                    using var minio = CreateMinioClient();
+                    using var s3 = CreateS3Client();
+                    using var sem = new SemaphoreSlim(4);
+
+                    var copyTasks = filesToCopy.Select(async file =>
+                    {
+                        await sem.WaitAsync();
+                        try
+                        {
+                            lock (_mediaSyncLock)
+                            {
+                                _mediaSyncProgress.CurrentFile = file.Key;
+                            }
+
+                            var srcClient = normalized == "minio-to-s3" ? minio : s3;
+                            var dstClient = normalized == "minio-to-s3" ? s3 : minio;
+                            var srcBucket = normalized == "minio-to-s3" ? _settings.MinioBucketName : _settings.S3BucketName;
+                            var dstBucket = normalized == "minio-to-s3" ? _settings.S3BucketName : _settings.MinioBucketName;
+                            var srcKey = normalized == "minio-to-s3" ? file.Key : mediaPrefix + file.Key;
+                            var dstKey = normalized == "minio-to-s3" ? mediaPrefix + file.Key : file.Key;
+
+                            using var getResp = await srcClient.GetObjectAsync(srcBucket, srcKey);
+                            using var ms = new MemoryStream();
+                            await getResp.ResponseStream.CopyToAsync(ms);
+                            ms.Position = 0;
+
+                            await dstClient.PutObjectAsync(new PutObjectRequest
+                            {
+                                BucketName = dstBucket,
+                                Key = dstKey,
+                                InputStream = ms,
+                                ContentType = getResp.Headers.ContentType ?? "application/octet-stream",
+                                AutoCloseStream = false
+                            });
+
+                            lock (_mediaSyncLock)
+                            {
+                                _mediaSyncProgress.CompletedCount++;
+                                _mediaSyncProgress.Status = $"Kopyalanıyor ({_mediaSyncProgress.CompletedCount} / {_mediaSyncProgress.TotalCount})...";
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning(ex, "[DbCenter] Media sync dosya hatasi: {Key}", file.Key);
+                            lock (_mediaSyncLock)
+                            {
+                                _mediaSyncProgress.FailedCount++;
+                                _mediaSyncProgress.LastError = $"{file.Key}: {ex.Message}";
+                            }
+                        }
+                        finally
+                        {
+                            sem.Release();
+                        }
+                    });
+
+                    await Task.WhenAll(copyTasks);
+
+                    lock (_mediaSyncLock)
+                    {
+                        _mediaSyncProgress.IsRunning = false;
+                        _mediaSyncProgress.CurrentFile = null;
+                        _mediaSyncProgress.FinishedAtUtc = DateTime.UtcNow;
+                        _mediaSyncProgress.Status = _mediaSyncProgress.FailedCount == 0
+                            ? $"Tamamlandı: {_mediaSyncProgress.CompletedCount} dosya aktarıldı, {_mediaSyncProgress.SkippedCount} aynı dosya atlandı."
+                            : $"Tamamlandı ({_mediaSyncProgress.FailedCount} hata): {_mediaSyncProgress.CompletedCount} dosya aktarıldı.";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[DbCenter] Media sync genel hata");
+                    lock (_mediaSyncLock)
+                    {
+                        _mediaSyncProgress.IsRunning = false;
+                        _mediaSyncProgress.Status = "Hata";
+                        _mediaSyncProgress.LastError = ex.Message;
+                        _mediaSyncProgress.FinishedAtUtc = DateTime.UtcNow;
+                    }
+                }
+            });
+
+            return (true, "Görsel senkronizasyonu arka planda başlatıldı.");
+        }
     }
 }

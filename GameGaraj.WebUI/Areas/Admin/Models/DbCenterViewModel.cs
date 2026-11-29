@@ -43,4 +43,46 @@ namespace GameGaraj.WebUI.Areas.Admin.Models
             SizeBytes >= 1024 ? $"{SizeBytes / 1024.0:F1} KB" :
             $"{SizeBytes} B";
     }
+
+    public class MediaFileItem
+    {
+        public string Key { get; set; } = string.Empty;
+        public long SizeBytes { get; set; }
+        public DateTime LastModifiedUtc { get; set; }
+        public string Reason { get; set; } = "Eksik";
+
+        public string FormattedSize =>
+            SizeBytes >= 1024 * 1024 ? $"{SizeBytes / (1024.0 * 1024.0):F2} MB" :
+            SizeBytes >= 1024 ? $"{SizeBytes / 1024.0:F1} KB" :
+            $"{SizeBytes} B";
+    }
+
+    public class MediaSyncDiffResult
+    {
+        public bool Success { get; set; }
+        public string? Error { get; set; }
+        public int MinioTotalCount { get; set; }
+        public int S3TotalCount { get; set; }
+        public int AlreadySyncedCount { get; set; }
+        public long AlreadySyncedBytes { get; set; }
+        public List<MediaFileItem> MissingInS3 { get; set; } = new();
+        public List<MediaFileItem> OnlyInS3 { get; set; } = new();
+        public long MissingInS3Bytes => MissingInS3.Sum(x => x.SizeBytes);
+        public long OnlyInS3Bytes => OnlyInS3.Sum(x => x.SizeBytes);
+    }
+
+    public class MediaSyncProgress
+    {
+        public bool IsRunning { get; set; }
+        public string Direction { get; set; } = string.Empty;
+        public string Status { get; set; } = "Hazır";
+        public int TotalCount { get; set; }
+        public int CompletedCount { get; set; }
+        public int SkippedCount { get; set; }
+        public int FailedCount { get; set; }
+        public string? CurrentFile { get; set; }
+        public string? LastError { get; set; }
+        public DateTime? StartedAtUtc { get; set; }
+        public DateTime? FinishedAtUtc { get; set; }
+    }
 }
