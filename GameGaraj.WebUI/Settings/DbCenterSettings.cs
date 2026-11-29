@@ -9,6 +9,7 @@ namespace GameGaraj.WebUI.Settings
         public string S3BackupPrefix { get; set; } = "gamegaraj-db-backups/";
         public string AwsRegion { get; set; } = "eu-north-1";
         public string K8sNamespace { get; set; } = "default";
+        public string K8sDeploymentsNamespace { get; set; } = "gamegaraj";
         public string K8sEndpointName { get; set; } = "gamegaraj-db-gateway";
         public string LocalProxyConfigPath { get; set; } = "../infra/local-proxy/nginx.conf";
         public string LocalProxyContainerName { get; set; } = "gamegaraj-db-proxy";

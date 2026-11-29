@@ -50,6 +50,7 @@ namespace GameGaraj.WebUI.Services.Concrete
         public async Task<DbCenterViewModel> GetStatusAsync(CancellationToken ct = default)
         {
             var isK8s = File.Exists(K8sTokenPath);
+            string? realK8sIp = null;
             var redisUrl = _configuration["ConnectionStrings:Redis"] ?? _configuration["RedisUrl"] ?? string.Empty;
             var identityUri = _configuration["ServiceApiSettings:IdentityBaseUri"] ?? string.Empty;
             var isLocalDocker = !isK8s && (
@@ -60,14 +61,19 @@ namespace GameGaraj.WebUI.Services.Concrete
 
             if (isK8s)
             {
-                var k8sIp = await TryGetK8sEndpointIpAsync(ct);
-                if (!string.IsNullOrWhiteSpace(k8sIp))
+                realK8sIp = await TryGetK8sEndpointIpAsync(ct);
+                if (!string.IsNullOrWhiteSpace(realK8sIp))
                 {
+                    var resolvedCenter = string.Equals(realK8sIp, _settings.AwsDbHost, StringComparison.OrdinalIgnoreCase)
+                        ? "aws"
+                        : (string.Equals(realK8sIp, _settings.KadirServerHost, StringComparison.OrdinalIgnoreCase)
+                            ? "kadirserver"
+                            : "custom");
                     lock (_stateLock)
                     {
-                        _activeCenter = string.Equals(k8sIp, _settings.AwsDbHost, StringComparison.OrdinalIgnoreCase)
-                            ? "aws"
-                            : "kadirserver";
+                        _activeCenter = resolvedCenter;
+                        foreach (var k in _serviceTargets.Keys.ToList())
+                            _serviceTargets[k] = resolvedCenter;
                     }
                 }
             }
@@ -130,7 +136,9 @@ namespace GameGaraj.WebUI.Services.Concrete
             return new DbCenterViewModel
             {
                 ActiveCenter = currentCenter,
-                ActiveHost = currentCenter == "aws" ? _settings.AwsDbHost : (currentCenter == "kadirserver" ? _settings.KadirServerHost : "Karma (Servis Bazli)"),
+                ActiveHost = !string.IsNullOrWhiteSpace(realK8sIp)
+                    ? realK8sIp
+                    : (currentCenter == "aws" ? _settings.AwsDbHost : (currentCenter == "kadirserver" ? _settings.KadirServerHost : "Karma (Servis Bazli)")),
                 RunningEnvironmentLabel = isK8s
                     ? "K3s Cluster (Production)"
                     : (isLocalDocker ? "Local Docker Proxy" : _env.EnvironmentName),
@@ -508,7 +516,7 @@ namespace GameGaraj.WebUI.Services.Concrete
         {
             try
             {
-                var listUrl = $"https://kubernetes.default.svc/apis/apps/v1/namespaces/{_settings.K8sNamespace}/deployments";
+                var listUrl = $"https://kubernetes.default.svc/apis/apps/v1/namespaces/{_settings.K8sDeploymentsNamespace}/deployments";
                 var listResp = await http.GetAsync(listUrl, ct);
                 if (!listResp.IsSuccessStatusCode) return;
 

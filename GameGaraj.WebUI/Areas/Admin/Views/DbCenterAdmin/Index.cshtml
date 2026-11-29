@@ -177,6 +177,7 @@
                     }
                 </div>
                 <div class="small text-muted">
+                    <span class="badge bg-light text-dark border me-1">Gerçek Bağlantı:</span>
                     <code>@(string.IsNullOrWhiteSpace(Model.ActiveHost) ? "-" : Model.ActiveHost)</code>
                     @if (Model.LastSwitchedAtUtc.HasValue)
                     {

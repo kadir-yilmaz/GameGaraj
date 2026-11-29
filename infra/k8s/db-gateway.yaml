@@ -80,9 +80,6 @@ rules:
     resources: ["endpoints"]
     resourceNames: ["gamegaraj-db-gateway"]
     verbs: ["get", "patch", "update"]
-  - apiGroups: ["apps"]
-    resources: ["deployments"]
-    verbs: ["get", "list", "patch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -92,8 +89,32 @@ metadata:
 subjects:
   - kind: ServiceAccount
     name: default
-    namespace: default
+    namespace: gamegaraj
 roleRef:
   kind: Role
   name: gamegaraj-db-switcher
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gamegaraj-deployment-restarter
+  namespace: gamegaraj
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gamegaraj-deployment-restarter-binding
+  namespace: gamegaraj
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: gamegaraj
+roleRef:
+  kind: Role
+  name: gamegaraj-deployment-restarter
   apiGroup: rbac.authorization.k8s.io
