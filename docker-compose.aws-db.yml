@@ -10,7 +10,7 @@ services:
       - catalog_postgres_data:/var/lib/postgresql/data
     environment:
       - POSTGRES_USER=${CATALOG_DB_USER:-postgres}
-      - POSTGRES_PASSWORD=${CATALOG_DB_PASSWORD:-postgres}
+      - POSTGRES_PASSWORD=${CATALOG_DB_PASSWORD}
       - POSTGRES_DB=${CATALOG_DB_NAME:-GameGarajCatalogDb}
     networks:
       - gamegaraj-net
@@ -26,7 +26,7 @@ services:
       - review_postgres_data:/var/lib/postgresql/data
     environment:
       - POSTGRES_USER=${REVIEW_DB_USER:-postgres}
-      - POSTGRES_PASSWORD=${REVIEW_DB_PASSWORD:-postgres}
+      - POSTGRES_PASSWORD=${REVIEW_DB_PASSWORD}
       - POSTGRES_DB=${REVIEW_DB_NAME:-GameGarajReviewDb}
     networks:
       - gamegaraj-net
