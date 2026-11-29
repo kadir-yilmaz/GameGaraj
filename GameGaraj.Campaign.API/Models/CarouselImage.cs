@@ -1,5 +1,8 @@
 namespace GameGaraj.Campaign.API.Models
 {
+    /// <summary>
+    /// Anasayfa Hero Carousel özel slayt modeli (renkli arka plan, başlık, hedef URL ve ürün kartları).
+    /// </summary>
     public class CarouselImage
     {
         public int Id { get; set; }

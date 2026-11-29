@@ -29,7 +29,28 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
 
         public async Task<IActionResult> Index()
         {
-            var images = await _campaignService.GetCarouselImagesAsync();
+            var imagesTask = _campaignService.GetCarouselImagesAsync();
+            var rulesTask = _campaignService.GetAllRulesAsync();
+            var couponsTask = _campaignService.GetPublicCouponsAsync();
+            var rewardsTask = _campaignService.GetAllRewardRulesAsync();
+            await Task.WhenAll(imagesTask, rulesTask, couponsTask, rewardsTask);
+
+            var images = await imagesTask ?? new List<CarouselImageViewModel>();
+            var now = DateTime.UtcNow;
+            var activeRules = (await rulesTask ?? new List<CampaignRuleViewModel>())
+                .Where(r => r.IsActive && (!r.StartDate.HasValue || r.StartDate.Value <= now) && (!r.EndDate.HasValue || r.EndDate.Value.Date >= now.Date))
+                .ToList();
+            var publicCoupons = (await couponsTask ?? new List<CouponViewModel>())
+                .Where(c => !c.IsUsed && (!c.ExpiryDate.HasValue || c.ExpiryDate.Value >= DateTime.Now))
+                .ToList();
+            var rewardRules = (await rewardsTask ?? new List<CouponRewardRuleViewModel>())
+                .Where(rr => rr.IsActive)
+                .ToList();
+
+            ViewBag.ActiveRules = activeRules;
+            ViewBag.PublicCoupons = publicCoupons;
+            ViewBag.RewardRules = rewardRules;
+
             return View(images);
         }
 
