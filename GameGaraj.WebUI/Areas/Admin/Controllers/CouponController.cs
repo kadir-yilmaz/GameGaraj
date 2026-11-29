@@ -1,3 +1,4 @@
+using GameGaraj.WebUI.Areas.Admin.Models;
 using GameGaraj.WebUI.Models.Campaigns;
 using GameGaraj.WebUI.Services.Abstract;
 using Microsoft.AspNetCore.Authorization;
@@ -30,10 +31,20 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
             return Json(users.Select(u => new { id = u.Id, email = u.Email, displayName = u.DisplayName }));
         }
 
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(string? tab = null)
         {
-            var coupons = await _campaignService.GetAllCouponsAsync();
-            return View(coupons);
+            var couponsTask = _campaignService.GetAllCouponsAsync();
+            var rewardRulesTask = _campaignService.GetAllRewardRulesAsync();
+            await Task.WhenAll(couponsTask, rewardRulesTask);
+
+            var model = new CouponAdminIndexViewModel
+            {
+                Coupons = await couponsTask ?? new List<CouponViewModel>(),
+                RewardRules = await rewardRulesTask ?? new List<CouponRewardRuleViewModel>(),
+                ActiveTab = string.Equals(tab, "rewards", StringComparison.OrdinalIgnoreCase) ? "rewards" : "coupons"
+            };
+
+            return View(model);
         }
 
         [HttpGet]

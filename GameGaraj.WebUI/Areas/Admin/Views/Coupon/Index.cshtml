@@ -1,15 +1,21 @@
-@model List<GameGaraj.WebUI.Models.Campaigns.CouponViewModel>
+@model GameGaraj.WebUI.Areas.Admin.Models.CouponAdminIndexViewModel
 @{
     ViewData["Title"] = "İndirim Kuponları";
     Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+    var isRewardsTab = string.Equals(Model.ActiveTab, "rewards", StringComparison.OrdinalIgnoreCase);
 }
 
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2 class="h3 mb-0 text-gray-800">İndirim Kuponları</h2>
-        <a asp-action="Create" class="btn btn-primary">
-            <i class="fas fa-plus"></i> Yeni Kupon Oluştur
-        </a>
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h2 class="h3 mb-0 text-gray-800">Kupon Yönetimi</h2>
+        <div class="d-flex gap-2">
+            <a asp-action="Create" class="btn btn-primary @(isRewardsTab ? "d-none" : "")" id="btnNewCoupon">
+                <i class="fas fa-plus"></i> Yeni Kupon Oluştur
+            </a>
+            <a asp-controller="CouponReward" asp-action="Create" class="btn btn-primary @(!isRewardsTab ? "d-none" : "")" id="btnNewRewardRule">
+                <i class="fas fa-plus"></i> Yeni Kazanma Kuralı
+            </a>
+        </div>
     </div>
 
     @if (TempData["SuccessMessage"] != null)
@@ -28,109 +34,243 @@
         </div>
     }
 
-    <div class="card shadow mb-4 border-0">
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th class="ps-4">Kod</th>
-                            <th>Kupon Türü</th>
-                            <th>Değer</th>
-                            <th>Min. Sepet</th>
-                            <th>Kullanıcı</th>
-                            <th>Durum</th>
-                            <th>Son Kullanma</th>
-                            <th class="text-end pe-4">İşlemler</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @if (Model != null && Model.Any())
-                        {
-                            foreach (var item in Model)
-                            {
+    <ul class="nav nav-tabs mb-3" id="couponAdminTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(!isRewardsTab ? "active" : "")"
+                    id="coupons-tab"
+                    data-bs-toggle="tab"
+                    data-bs-target="#coupons-pane"
+                    type="button"
+                    role="tab"
+                    aria-controls="coupons-pane"
+                    aria-selected="@(!isRewardsTab ? "true" : "false")">
+                <i class="fas fa-ticket-alt me-1"></i> İndirim Kuponları
+                <span class="badge bg-secondary ms-1">@Model.Coupons.Count</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(isRewardsTab ? "active" : "")"
+                    id="rewards-tab"
+                    data-bs-toggle="tab"
+                    data-bs-target="#rewards-pane"
+                    type="button"
+                    role="tab"
+                    aria-controls="rewards-pane"
+                    aria-selected="@(isRewardsTab ? "true" : "false")">
+                <i class="fas fa-gift me-1"></i> Kupon Kazan Kuralları
+                <span class="badge bg-secondary ms-1">@Model.RewardRules.Count</span>
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content" id="couponAdminTabContent">
+        <div class="tab-pane fade @(!isRewardsTab ? "show active" : "")" id="coupons-pane" role="tabpanel" aria-labelledby="coupons-tab">
+            <div class="card shadow mb-4 border-0">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
                                 <tr>
-                                    <td class="ps-4">
-                                        <span class="badge bg-secondary p-2">@item.Code</span>
-                                        <small class="d-block mt-1 @(item.IsSingleUse ? "text-muted" : "text-primary fw-semibold")">
-                                            @(item.IsSingleUse ? "Tek Kullanımlık" : "Çoklu Kullanım")
-                                        </small>
-                                    </td>
-                                    <td>@item.DiscountTypeDisplayName</td>
-                                    <td>
-                                        @if (item.DiscountType == "Percentage")
-                                        {
-                                            <span class="fw-bold text-success">%@item.DiscountRate</span>
-                                            @if (item.MaxDiscountAmount > 0)
-                                            {
-                                                <small class="text-muted d-block">(Max @item.MaxDiscountAmount TL)</small>
-                                            }
-                                        }
-                                        else if (item.DiscountType == "FixedAmount")
-                                        {
-                                            <span class="fw-bold text-success">@item.Amount TL</span>
-                                        }
-                                        else if (item.DiscountType == "FreeShipping")
-                                        {
-                                            <span class="fw-bold text-info">Kargo Bedava</span>
-                                        }
-                                    </td>
-                                    <td>@(item.MinPurchaseAmount > 0 ? $"{item.MinPurchaseAmount} TL" : "Yok")</td>
-                                    <td>
-                                        <span class="text-muted small">@(string.IsNullOrEmpty(item.UserId) ? "Tüm Kullanıcılar" : $"Özel ({item.UserId})")</span>
-                                    </td>
-                                    <td>
-                                        @if (item.IsUsed)
-                                        {
-                                            <span class="badge bg-danger">Kullanıldı</span>
-                                            @if (item.UsedDate.HasValue)
-                                            {
-                                                <small class="text-muted d-block">@item.UsedDate.Value.ToString("dd.MM.yyyy HH:mm")</small>
-                                            }
-                                        }
-                                        else if (item.ExpiryDate.HasValue && item.ExpiryDate.Value < DateTime.Now)
-                                        {
-                                            <span class="badge bg-warning text-dark">Süresi Doldu</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge bg-success">Aktif</span>
-                                        }
-                                    </td>
-                                    <td>
-                                        @if(item.ExpiryDate.HasValue)
-                                        {
-                                            <span class="@(item.ExpiryDate.Value < DateTime.Now ? "text-danger" : "")">
-                                                @item.ExpiryDate.Value.ToString("dd.MM.yyyy")
-                                            </span>
-                                        }
-                                        else
-                                        {
-                                            <span class="text-muted">Süresiz</span>
-                                        }
-                                    </td>
-                                    <td class="text-end pe-4">
-                                        <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Bu kuponu silmek istediğinize emin misiniz?');">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Sil">
-                                                <i class="fas fa-trash"></i> Sil
-                                            </button>
-                                        </form>
-                                    </td>
+                                    <th class="ps-4">Kod</th>
+                                    <th>Kupon Türü</th>
+                                    <th>Değer</th>
+                                    <th>Min. Sepet</th>
+                                    <th>Kullanıcı</th>
+                                    <th>Durum</th>
+                                    <th>Son Kullanma</th>
+                                    <th class="text-end pe-4">İşlemler</th>
                                 </tr>
-                            }
-                        }
-                        else
-                        {
-                            <tr>
-                                <td colspan="8" class="text-center py-4 text-muted">
-                                    <i class="fas fa-ticket-alt fa-3x mb-3 opacity-50"></i>
-                                    <p class="mb-0">Henüz hiç indirim kuponu tanımlanmamış.</p>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                            </thead>
+                            <tbody>
+                                @if (Model.Coupons != null && Model.Coupons.Any())
+                                {
+                                    foreach (var item in Model.Coupons)
+                                    {
+                                        <tr>
+                                            <td class="ps-4">
+                                                <span class="badge bg-secondary p-2">@item.Code</span>
+                                                <small class="d-block mt-1 @(item.IsSingleUse ? "text-muted" : "text-primary fw-semibold")">
+                                                    @(item.IsSingleUse ? "Tek Kullanımlık" : "Çoklu Kullanım")
+                                                </small>
+                                            </td>
+                                            <td>@item.DiscountTypeDisplayName</td>
+                                            <td>
+                                                @if (item.DiscountType == "Percentage")
+                                                {
+                                                    <span class="fw-bold text-success">%@item.DiscountRate</span>
+                                                    @if (item.MaxDiscountAmount > 0)
+                                                    {
+                                                        <small class="text-muted d-block">(Max @item.MaxDiscountAmount TL)</small>
+                                                    }
+                                                }
+                                                else if (item.DiscountType == "FixedAmount")
+                                                {
+                                                    <span class="fw-bold text-success">@item.Amount TL</span>
+                                                }
+                                                else if (item.DiscountType == "FreeShipping")
+                                                {
+                                                    <span class="fw-bold text-info">Kargo Bedava</span>
+                                                }
+                                            </td>
+                                            <td>@(item.MinPurchaseAmount > 0 ? $"{item.MinPurchaseAmount} TL" : "Yok")</td>
+                                            <td>
+                                                <span class="text-muted small">@(string.IsNullOrEmpty(item.UserId) ? "Tüm Kullanıcılar" : $"Özel ({item.UserId})")</span>
+                                            </td>
+                                            <td>
+                                                @if (item.IsUsed)
+                                                {
+                                                    <span class="badge bg-danger">Kullanıldı</span>
+                                                    @if (item.UsedDate.HasValue)
+                                                    {
+                                                        <small class="text-muted d-block">@item.UsedDate.Value.ToString("dd.MM.yyyy HH:mm")</small>
+                                                    }
+                                                }
+                                                else if (item.ExpiryDate.HasValue && item.ExpiryDate.Value < DateTime.Now)
+                                                {
+                                                    <span class="badge bg-warning text-dark">Süresi Doldu</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-success">Aktif</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if(item.ExpiryDate.HasValue)
+                                                {
+                                                    <span class="@(item.ExpiryDate.Value < DateTime.Now ? "text-danger" : "")">
+                                                        @item.ExpiryDate.Value.ToString("dd.MM.yyyy")
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">Süresiz</span>
+                                                }
+                                            </td>
+                                            <td class="text-end pe-4">
+                                                <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Bu kuponu silmek istediğinize emin misiniz?');">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Sil">
+                                                        <i class="fas fa-trash"></i> Sil
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="8" class="text-center py-4 text-muted">
+                                            <i class="fas fa-ticket-alt fa-3x mb-3 opacity-50"></i>
+                                            <p class="mb-0">Henüz hiç indirim kuponu tanımlanmamış.</p>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade @(isRewardsTab ? "show active" : "")" id="rewards-pane" role="tabpanel" aria-labelledby="rewards-tab">
+            <div class="card shadow mb-4 border-0">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-4">Kural Adı</th>
+                                    <th>Harcanması Gereken (Min)</th>
+                                    <th>Kontrol Süresi (Gün)</th>
+                                    <th>Ödül Kuponu Tipi</th>
+                                    <th>Ödül Değeri</th>
+                                    <th>Durum</th>
+                                    <th class="text-end pe-4">İşlemler</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.RewardRules != null && Model.RewardRules.Any())
+                                {
+                                    foreach (var item in Model.RewardRules)
+                                    {
+                                        <tr>
+                                            <td class="ps-4">
+                                                <div class="fw-bold">@item.RuleName</div>
+                                                <div class="text-muted small">@item.Description</div>
+                                            </td>
+                                            <td><span class="fw-bold">@item.RequiredSpendAmount TL</span></td>
+                                            <td>@item.PeriodInDays Gün</td>
+                                            <td>@item.RewardTypeDisplayName</td>
+                                            <td>
+                                                @if (item.RewardCouponType == "Percentage")
+                                                {
+                                                    <span class="fw-bold text-success">%@item.RewardCouponRate</span>
+                                                    @if (item.RewardCouponMaxAmount > 0)
+                                                    {
+                                                        <small class="text-muted d-block">(Max @item.RewardCouponMaxAmount TL)</small>
+                                                    }
+                                                }
+                                                else if (item.RewardCouponType == "FixedAmount")
+                                                {
+                                                    <span class="fw-bold text-success">@item.RewardCouponAmount TL</span>
+                                                }
+                                                else if (item.RewardCouponType == "FreeShipping")
+                                                {
+                                                    <span class="fw-bold text-info">Kargo Bedava</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (item.IsActive)
+                                                {
+                                                    <span class="badge bg-success">Aktif</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-danger">Pasif</span>
+                                                }
+                                            </td>
+                                            <td class="text-end pe-4">
+                                                <div class="btn-group">
+                                                    <a asp-controller="CouponReward" asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary" title="Düzenle">
+                                                        <i class="fas fa-edit"></i> Düzenle
+                                                    </a>
+                                                    <form asp-controller="CouponReward" asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Bu kuralı silmek istediğinize emin misiniz?');">
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Sil">
+                                                            <i class="fas fa-trash"></i> Sil
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="7" class="text-center py-4 text-muted">
+                                            <i class="fas fa-gift fa-3x mb-3 opacity-50"></i>
+                                            <p class="mb-0">Henüz hiç kupon kazanma kuralı tanımlanmamış.</p>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        document.getElementById('coupons-tab')?.addEventListener('shown.bs.tab', function () {
+            document.getElementById('btnNewCoupon')?.classList.remove('d-none');
+            document.getElementById('btnNewRewardRule')?.classList.add('d-none');
+        });
+        document.getElementById('rewards-tab')?.addEventListener('shown.bs.tab', function () {
+            document.getElementById('btnNewCoupon')?.classList.add('d-none');
+            document.getElementById('btnNewRewardRule')?.classList.remove('d-none');
+        });
+    </script>
+}

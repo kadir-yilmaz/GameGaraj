@@ -16,10 +16,9 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
             _campaignService = campaignService;
         }
 
-        public async Task<IActionResult> Index()
+        public IActionResult Index()
         {
-            var rules = await _campaignService.GetAllRewardRulesAsync();
-            return View(rules);
+            return RedirectToAction("Index", "Coupon", new { area = "Admin", tab = "rewards" });
         }
 
         [HttpGet]
@@ -45,7 +44,7 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
             if (success)
             {
                 TempData["SuccessMessage"] = "Kupon kazanma kuralı başarıyla oluşturuldu.";
-                return RedirectToAction(nameof(Index));
+                return RedirectToAction("Index", "Coupon", new { area = "Admin", tab = "rewards" });
             }
 
             ModelState.AddModelError("", "Kural oluşturulurken bir hata oluştu.");
@@ -75,7 +74,7 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
             if (success)
             {
                 TempData["SuccessMessage"] = "Kupon kazanma kuralı başarıyla güncellendi.";
-                return RedirectToAction(nameof(Index));
+                return RedirectToAction("Index", "Coupon", new { area = "Admin", tab = "rewards" });
             }
 
             ModelState.AddModelError("", "Kural güncellenirken bir hata oluştu.");
@@ -95,7 +94,7 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
                 TempData["ErrorMessage"] = "Kural silinirken bir hata oluştu.";
             }
 
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction("Index", "Coupon", new { area = "Admin", tab = "rewards" });
         }
     }
 }

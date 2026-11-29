@@ -380,16 +380,10 @@
                     <span>Carousel Yönetimi</span>
                 </a>
                 
-                <a class="list-group-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Coupon" ? "active" : "")" 
+                <a class="list-group-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Coupon" || ViewContext.RouteData.Values["Controller"]?.ToString() == "CouponReward" ? "active" : "")" 
                    asp-area="Admin" asp-controller="Coupon" asp-action="Index">
                     <i class="fas fa-ticket-alt"></i>
                     <span>İndirim Kuponları</span>
-                </a>
-                
-                <a class="list-group-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "CouponReward" ? "active" : "")" 
-                   asp-area="Admin" asp-controller="CouponReward" asp-action="Index">
-                    <i class="fas fa-gift"></i>
-                    <span>Kupon Kazan Kuralları</span>
                 </a>
                 
                 <a class="list-group-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "ShippingSetting" ? "active" : "")" 
