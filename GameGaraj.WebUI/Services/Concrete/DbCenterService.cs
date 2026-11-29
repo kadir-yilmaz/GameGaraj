@@ -685,11 +685,25 @@ namespace GameGaraj.WebUI.Services.Concrete
                     CompletedCount = _mediaSyncProgress.CompletedCount,
                     SkippedCount = _mediaSyncProgress.SkippedCount,
                     FailedCount = _mediaSyncProgress.FailedCount,
+                    TotalBytes = _mediaSyncProgress.TotalBytes,
+                    TransferredBytes = _mediaSyncProgress.TransferredBytes,
                     CurrentFile = _mediaSyncProgress.CurrentFile,
                     LastError = _mediaSyncProgress.LastError,
                     StartedAtUtc = _mediaSyncProgress.StartedAtUtc,
-                    FinishedAtUtc = _mediaSyncProgress.FinishedAtUtc
+                    FinishedAtUtc = _mediaSyncProgress.FinishedAtUtc,
+                    Logs = _mediaSyncProgress.Logs.ToList()
                 };
+            }
+        }
+
+        private void AppendSyncLog(string message)
+        {
+            var line = $"[{DateTime.Now:HH:mm:ss}] {message}";
+            lock (_mediaSyncLock)
+            {
+                _mediaSyncProgress.Logs.Add(line);
+                if (_mediaSyncProgress.Logs.Count > 500)
+                    _mediaSyncProgress.Logs.RemoveAt(0);
             }
         }
 
@@ -712,7 +726,7 @@ namespace GameGaraj.WebUI.Services.Concrete
             {
                 ServiceURL = endpoint,
                 ForcePathStyle = true,
-                Timeout = TimeSpan.FromSeconds(30)
+                Timeout = TimeSpan.FromMinutes(10)
             };
             return new AmazonS3Client(new Amazon.Runtime.BasicAWSCredentials(accessKey, secretKey), cfg);
         }
@@ -851,14 +865,17 @@ namespace GameGaraj.WebUI.Services.Concrete
                     }
 
                     var filesToCopy = normalized == "minio-to-s3" ? diff.MissingInS3 : diff.OnlyInS3;
+                    var totalBytes = filesToCopy.Sum(f => f.SizeBytes);
                     lock (_mediaSyncLock)
                     {
                         _mediaSyncProgress.TotalCount = filesToCopy.Count;
+                        _mediaSyncProgress.TotalBytes = totalBytes;
                         _mediaSyncProgress.SkippedCount = diff.AlreadySyncedCount;
                         _mediaSyncProgress.Status = filesToCopy.Count == 0
                             ? "Tüm dosyalar zaten eşit, kopyalanacak fark yok."
                             : $"Kopyalanıyor (0 / {filesToCopy.Count})...";
                     }
+                    AppendSyncLog($"Tarama tamamlandı: {filesToCopy.Count} dosya aktarılacak ({totalBytes / (1024.0 * 1024.0):F2} MB), {diff.AlreadySyncedCount} aynı dosya atlandı.");
 
                     if (filesToCopy.Count == 0)
                     {
@@ -874,8 +891,13 @@ namespace GameGaraj.WebUI.Services.Concrete
                     if (!mediaPrefix.EndsWith('/')) mediaPrefix += "/";
 
                     using var minio = CreateMinioClient();
-                    using var s3 = CreateS3Client();
-                    using var sem = new SemaphoreSlim(4);
+                    var s3Cfg = new AmazonS3Config
+                    {
+                        RegionEndpoint = RegionEndpoint.GetBySystemName(_settings.AwsRegion),
+                        Timeout = TimeSpan.FromMinutes(10)
+                    };
+                    using var s3 = new AmazonS3Client(s3Cfg);
+                    using var sem = new SemaphoreSlim(2);
 
                     var copyTasks = filesToCopy.Select(async file =>
                     {
@@ -894,33 +916,59 @@ namespace GameGaraj.WebUI.Services.Concrete
                             var srcKey = normalized == "minio-to-s3" ? file.Key : mediaPrefix + file.Key;
                             var dstKey = normalized == "minio-to-s3" ? mediaPrefix + file.Key : file.Key;
 
-                            using var getResp = await srcClient.GetObjectAsync(srcBucket, srcKey);
-                            using var ms = new MemoryStream();
-                            await getResp.ResponseStream.CopyToAsync(ms);
-                            ms.Position = 0;
-
-                            await dstClient.PutObjectAsync(new PutObjectRequest
+                            Exception? lastEx = null;
+                            for (int attempt = 1; attempt <= 2; attempt++)
                             {
-                                BucketName = dstBucket,
-                                Key = dstKey,
-                                InputStream = ms,
-                                ContentType = getResp.Headers.ContentType ?? "application/octet-stream",
-                                AutoCloseStream = false
-                            });
+                                try
+                                {
+                                    using var getResp = await srcClient.GetObjectAsync(srcBucket, srcKey);
+                                    using var ms = new MemoryStream();
+                                    await getResp.ResponseStream.CopyToAsync(ms);
+                                    ms.Position = 0;
 
-                            lock (_mediaSyncLock)
-                            {
-                                _mediaSyncProgress.CompletedCount++;
-                                _mediaSyncProgress.Status = $"Kopyalanıyor ({_mediaSyncProgress.CompletedCount} / {_mediaSyncProgress.TotalCount})...";
+                                    await dstClient.PutObjectAsync(new PutObjectRequest
+                                    {
+                                        BucketName = dstBucket,
+                                        Key = dstKey,
+                                        InputStream = ms,
+                                        ContentType = getResp.Headers.ContentType ?? "application/octet-stream",
+                                        AutoCloseStream = false
+                                    });
+
+                                    lastEx = null;
+                                    break;
+                                }
+                                catch (Exception ex) when (attempt < 2)
+                                {
+                                    lastEx = ex;
+                                    AppendSyncLog($"↻ Tekrar deneniyor ({attempt}/2): {file.Key} — {ex.Message}");
+                                    await Task.Delay(1500);
+                                }
+                                catch (Exception ex)
+                                {
+                                    lastEx = ex;
+                                }
                             }
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogWarning(ex, "[DbCenter] Media sync dosya hatasi: {Key}", file.Key);
-                            lock (_mediaSyncLock)
+
+                            if (lastEx != null)
                             {
-                                _mediaSyncProgress.FailedCount++;
-                                _mediaSyncProgress.LastError = $"{file.Key}: {ex.Message}";
+                                _logger.LogWarning(lastEx, "[DbCenter] Media sync dosya hatasi: {Key}", file.Key);
+                                AppendSyncLog($"✗ HATA: {file.Key} ({file.FormattedSize}) — {lastEx.GetType().Name}: {lastEx.Message}");
+                                lock (_mediaSyncLock)
+                                {
+                                    _mediaSyncProgress.FailedCount++;
+                                    _mediaSyncProgress.LastError = $"{file.Key}: {lastEx.Message}";
+                                }
+                            }
+                            else
+                            {
+                                AppendSyncLog($"✓ OK: {file.Key} ({file.FormattedSize})");
+                                lock (_mediaSyncLock)
+                                {
+                                    _mediaSyncProgress.CompletedCount++;
+                                    _mediaSyncProgress.TransferredBytes += file.SizeBytes;
+                                    _mediaSyncProgress.Status = $"Kopyalanıyor ({_mediaSyncProgress.CompletedCount} / {_mediaSyncProgress.TotalCount})...";
+                                }
                             }
                         }
                         finally
@@ -940,6 +988,7 @@ namespace GameGaraj.WebUI.Services.Concrete
                             ? $"Tamamlandı: {_mediaSyncProgress.CompletedCount} dosya aktarıldı, {_mediaSyncProgress.SkippedCount} aynı dosya atlandı."
                             : $"Tamamlandı ({_mediaSyncProgress.FailedCount} hata): {_mediaSyncProgress.CompletedCount} dosya aktarıldı.";
                     }
+                    AppendSyncLog($"--- {_mediaSyncProgress.Status} ---");
                 }
                 catch (Exception ex)
                 {

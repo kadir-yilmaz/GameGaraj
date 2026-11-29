@@ -80,9 +80,12 @@ namespace GameGaraj.WebUI.Areas.Admin.Models
         public int CompletedCount { get; set; }
         public int SkippedCount { get; set; }
         public int FailedCount { get; set; }
+        public long TotalBytes { get; set; }
+        public long TransferredBytes { get; set; }
         public string? CurrentFile { get; set; }
         public string? LastError { get; set; }
         public DateTime? StartedAtUtc { get; set; }
         public DateTime? FinishedAtUtc { get; set; }
+        public List<string> Logs { get; set; } = new();
     }
 }
