@@ -103,3 +103,6 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+
+## [ASP.NET Core DataProtection Keys]
+**/App_Data/DataProtectionKeys/
