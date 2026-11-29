@@ -245,7 +245,7 @@ services:
       GIN_MODE: "release"
       SEARCH_SERVER_PORT: ":8080"
       SEARCH_CATALOG_URL: "http://catalog-api:8080"
-      SEARCH_ELASTICSEARCH_URI: "http://192.168.1.56:9201"
+      SEARCH_ELASTICSEARCH_URI: "http://gamegaraj-db-gateway.default.svc.cluster.local:9201"
       SEARCH_ELASTICSEARCH_DEFAULT_INDEX: "products"
     secretEnv:
       SEARCH_RABBITMQ_URL: rabbitmq-url

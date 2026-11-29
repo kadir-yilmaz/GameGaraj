@@ -5,9 +5,9 @@ variable "aws_region" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance tipi (8 GB RAM icin m7i-flex.large veya t3.large)"
+  description = "EC2 instance tipi (2 vCPU, 4 GB RAM Free Tier icin c7i-flex.large)"
   type        = string
-  default     = "m7i-flex.large"
+  default     = "c7i-flex.large"
 }
 
 variable "disk_size_gb" {
