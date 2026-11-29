@@ -151,7 +151,7 @@ services:
   # PhotoStock API (selected MinIO / AWS S3 media storage)
   # ---------------------------------------------------------------------------
   photostock-api:
-    image: "ghcr.io/kadir-yilmaz/gamegaraj/photostock-api:375f634-172-1"
+    image: "ghcr.io/kadir-yilmaz/gamegaraj/photostock-api:682b1a1-190-1"
     replicas: 2
     env:
       IdentityOption__Audience: "photostock.api"
