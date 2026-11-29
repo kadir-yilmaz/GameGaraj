@@ -3,11 +3,12 @@
     ViewData["Title"] = "DB Merkez & S3 Yedekleme";
     var isAws = Model.ActiveCenter == "aws";
     var isMixed = Model.ActiveCenter == "mixed";
-    var totalServices = Model.Services.Count;
+    var totalServices = Model.Services.Count(s => s.Key != "minio");
     var kadirOnlineCount = Model.Services.Count(s => s.KadirServerOnline);
     var awsOnlineCount = Model.Services.Count(s => s.AwsDbOnline);
-    var awsSelectedCount = Model.Services.Count(s => s.SelectedTarget == "aws");
+    var awsSelectedCount = Model.Services.Count(s => s.Key != "minio" && s.SelectedTarget == "aws");
     var kadirSelectedCount = totalServices - awsSelectedCount;
+    var mediaTarget = Model.Services.FirstOrDefault(s => s.Key == "minio")?.SelectedTarget ?? "kadirserver";
 
     string GetCategoryBadge(string name)
     {
@@ -183,6 +184,7 @@
                     {
                         <span class="ms-1">· @Model.LastSwitchedAtUtc.Value.ToLocalTime().ToString("HH:mm:ss")</span>
                     }
+                    <div class="mt-2">Görsel deposu: <strong>@(mediaTarget == "aws" ? "AWS S3" : "KadirServer MinIO")</strong></div>
                 </div>
             </div>
         </div>
@@ -240,7 +242,7 @@
                     <div class="card-header bg-white py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
                         <div>
                             <h6 class="mb-0 fw-bold"><i class="fas fa-sliders-h me-2 text-primary"></i>Servis Bazlı Veritabanı Yönlendirmesi</h6>
-                            <small class="text-muted">Radio butonlardan istediğiniz servisleri seçip <strong>Seçimleri Uygula</strong> butonuna basın.</small>
+                            <small class="text-muted">Kubernetes veritabanları tek merkezden yönlendirilir; tüm DB seçimleri aynı olmalıdır. Görsel deposu (MinIO / S3) ayrı seçilebilir.</small>
                         </div>
                         <button type="submit" class="btn btn-primary btn-sm px-3 fw-semibold">
                             <i class="fas fa-check me-1"></i> Seçimleri Uygula
@@ -252,9 +254,9 @@
                                 <thead>
                                     <tr>
                                         <th>Servis / Veritabanı</th>
-                                        <th>Port</th>
+                                        <th>Port / Depo</th>
                                         <th>KadirServer</th>
-                                        <th>AWS (aws-db)</th>
+                                        <th>AWS DB / S3</th>
                                         <th class="text-end">Hedef Seçimi</th>
                                         <th class="text-end">Yedek</th>
                                     </tr>
@@ -272,10 +274,17 @@
                                                 <div class="small text-muted">@svc.Name</div>
                                             </td>
                                             <td>
-                                                <code class="fw-semibold">@svc.Port</code>
-                                                @if (svc.KadirServerPort != svc.Port)
+                                                @if (svc.Key == "minio")
                                                 {
-                                                    <div class="text-muted" style="font-size: 0.72rem;">KS: @svc.KadirServerPort</div>
+                                                    <span class="badge bg-light text-secondary border">Nesne deposu</span>
+                                                }
+                                                else
+                                                {
+                                                    <code class="fw-semibold">@svc.Port</code>
+                                                    @if (svc.KadirServerPort != svc.Port)
+                                                    {
+                                                        <div class="text-muted" style="font-size: 0.72rem;">KS: @svc.KadirServerPort</div>
+                                                    }
                                                 }
                                             </td>
                                             <td>
@@ -284,7 +293,13 @@
                                                 </span>
                                             </td>
                                             <td>
-                                                @if (string.IsNullOrWhiteSpace(Model.AwsDbHost))
+                                                @if (svc.Key == "minio")
+                                                {
+                                                    <span class="status-pill @(svc.AwsDbOnline ? "online" : "offline")">
+                                                        <span class="status-dot"></span>@(svc.AwsDbOnline ? "S3 erişilebilir" : "S3 hatası")
+                                                    </span>
+                                                }
+                                                else if (string.IsNullOrWhiteSpace(Model.AwsDbHost))
                                                 {
                                                     <span class="status-pill neutral">IP Yok</span>
                                                 }
@@ -304,7 +319,7 @@
                                                            autocomplete="off"
                                                            @(svc.SelectedTarget == "kadirserver" ? "checked" : "") />
                                                     <label class="btn btn-outline-secondary btn-kadir" for="kadir_@svc.Key">
-                                                        KadirServer
+                                                        @(svc.Key == "minio" ? "MinIO" : "KadirServer")
                                                     </label>
 
                                                     <input type="radio" class="btn-check"
@@ -314,7 +329,7 @@
                                                            autocomplete="off"
                                                            @(svc.SelectedTarget == "aws" ? "checked" : "") />
                                                     <label class="btn btn-outline-secondary btn-aws" for="aws_@svc.Key">
-                                                        AWS
+                                                        @(svc.Key == "minio" ? "AWS S3" : "AWS DB")
                                                     </label>
                                                 </div>
                                             </td>

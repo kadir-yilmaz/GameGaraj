@@ -271,7 +271,8 @@ services:
     env:
       ServiceApiSettings__IdentityBaseUri: "http://gamegaraj-db-gateway.default.svc.cluster.local:8080/realms/GameGaraj"
       ServiceApiSettings__GatewayBaseUri: "http://gateway:8080"
-      ServiceApiSettings__PhotoBaseUrl: "https://minio.kadiryilmaz.online/gamegaraj"
+      # Route image reads through WebUI so it can read from S3 (and fail over to MinIO).
+      ServiceApiSettings__PhotoBaseUrl: "/media"
       DbCenter__KadirServerHost: "100.100.32.3"
       DbCenter__AwsDbHost: "100.74.21.86"
       DbCenter__K8sNamespace: "default"

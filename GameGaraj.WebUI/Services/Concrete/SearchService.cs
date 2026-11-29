@@ -258,6 +258,22 @@ namespace GameGaraj.WebUI.Services.Concrete
 
             for (int i = 0; i < product.ImageUrls.Count; i++)
             {
+                // Product rows may still contain absolute MinIO URLs from before media was
+                // moved to S3. Route those through the WebUI media proxy in AWS mode.
+                if (_dbCenterService.IsMediaUsingS3() &&
+                    Uri.TryCreate(product.ImageUrls[i], UriKind.Absolute, out var imageUri) &&
+                    imageUri.Host.Contains("minio", StringComparison.OrdinalIgnoreCase))
+                {
+                    var objectPath = imageUri.AbsolutePath;
+                    var bucketMarker = "/gamegaraj/";
+                    var bucketIndex = objectPath.IndexOf(bucketMarker, StringComparison.OrdinalIgnoreCase);
+                    var key = bucketIndex >= 0
+                        ? objectPath[(bucketIndex + bucketMarker.Length)..]
+                        : objectPath.TrimStart('/');
+                    product.ImageUrls[i] = "/media/" + Uri.UnescapeDataString(key);
+                    continue;
+                }
+
                 if (!product.ImageUrls[i].StartsWith("http") && !product.ImageUrls[i].StartsWith("/"))
                 {
                     var imgBase = _dbCenterService.GetEffectivePhotoBaseUrl(_settings.PhotoBaseUrl);

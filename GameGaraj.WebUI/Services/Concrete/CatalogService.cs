@@ -106,6 +106,22 @@ namespace GameGaraj.WebUI.Services.Concrete
 
             for (int i = 0; i < product.ImageUrls.Count; i++)
             {
+                // Product rows may still contain absolute MinIO URLs from before media was
+                // moved to S3. Route those through the WebUI media proxy in AWS mode.
+                if (_dbCenterService.IsMediaUsingS3() &&
+                    Uri.TryCreate(product.ImageUrls[i], UriKind.Absolute, out var imageUri) &&
+                    imageUri.Host.Contains("minio", StringComparison.OrdinalIgnoreCase))
+                {
+                    var objectPath = imageUri.AbsolutePath;
+                    var bucketMarker = "/gamegaraj/";
+                    var bucketIndex = objectPath.IndexOf(bucketMarker, StringComparison.OrdinalIgnoreCase);
+                    var key = bucketIndex >= 0
+                        ? objectPath[(bucketIndex + bucketMarker.Length)..]
+                        : objectPath.TrimStart('/');
+                    product.ImageUrls[i] = "/media/" + Uri.UnescapeDataString(key);
+                    continue;
+                }
+
                 if (!product.ImageUrls[i].StartsWith("http") && !product.ImageUrls[i].StartsWith("/"))
                 {
                     // Ensure setting has trailing slash or relative path doesn't start with slash
@@ -537,6 +553,16 @@ namespace GameGaraj.WebUI.Services.Concrete
                         var imageBaseUrl = _dbCenterService.GetEffectivePhotoBaseUrl(_settings.PhotoBaseUrl);
 
                         suggestion.ImageUrl = $"{imageBaseUrl.TrimEnd('/')}/{suggestion.ImageUrl.TrimStart('/')}";
+                    }
+                    else if (_dbCenterService.IsMediaUsingS3() &&
+                             Uri.TryCreate(suggestion.ImageUrl, UriKind.Absolute, out var suggestionImageUri) &&
+                             suggestionImageUri.Host.Contains("minio", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var path = suggestionImageUri.AbsolutePath;
+                        var marker = "/gamegaraj/";
+                        var markerIndex = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+                        var key = markerIndex >= 0 ? path[(markerIndex + marker.Length)..] : path.TrimStart('/');
+                        suggestion.ImageUrl = "/media/" + Uri.UnescapeDataString(key);
                     }
                 }
 

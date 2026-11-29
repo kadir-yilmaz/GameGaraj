@@ -99,7 +99,11 @@ namespace GameGaraj.WebUI.Services.Concrete
             DateTime? lastSwitched;
             lock (_stateLock)
             {
-                var distinct = _serviceTargets.Values.Distinct().ToList();
+                var distinct = _serviceTargets
+                    .Where(kv => !string.Equals(kv.Key, "minio", StringComparison.OrdinalIgnoreCase))
+                    .Select(kv => kv.Value)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
                 _activeCenter = distinct.Count == 1 ? distinct[0] : "mixed";
                 currentCenter = _activeCenter;
                 targetsSnapshot = new Dictionary<string, string>(_serviceTargets, StringComparer.OrdinalIgnoreCase);
@@ -189,7 +193,16 @@ namespace GameGaraj.WebUI.Services.Concrete
                 normalizedTargets[svc.Key] = chosen;
             }
 
-            if (normalizedTargets.Values.Contains("aws") && string.IsNullOrWhiteSpace(_settings.AwsDbHost))
+            var databaseTargets = normalizedTargets
+                .Where(kv => !string.Equals(kv.Key, "minio", StringComparison.OrdinalIgnoreCase))
+                .Select(kv => kv.Value)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (File.Exists(K8sTokenPath) && databaseTargets.Count > 1)
+                return (false, "Kubernetes DB gateway tek bir IP kullaniyor; veritabani servisleri ayri ayri yonlendirilemez. DB secimlerini ayni merkezde birlestirin. MinIO/S3 hedefi ayri secilebilir.");
+
+            if (databaseTargets.Contains("aws", StringComparer.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(_settings.AwsDbHost))
                 return (false, "AWS DB IP adresi (DbCenter:AwsDbHost) henuz tanimlanmamis.");
 
             string? proxyNote = null;
@@ -198,11 +211,8 @@ namespace GameGaraj.WebUI.Services.Concrete
 
             if (File.Exists(K8sTokenPath))
             {
-                var dbTargets = normalizedTargets
-                    .Where(kv => !string.Equals(kv.Key, "minio", StringComparison.OrdinalIgnoreCase))
-                    .Select(kv => kv.Value);
-                var majorityCenter = dbTargets.All(v => v == "aws") ? "aws" : "kadirserver";
-                var targetHost = majorityCenter == "aws" ? _settings.AwsDbHost : _settings.KadirServerHost;
+                var databaseCenter = databaseTargets[0];
+                var targetHost = databaseCenter == "aws" ? _settings.AwsDbHost : _settings.KadirServerHost;
                 var patched = await TryPatchK8sEndpointIpAsync(targetHost, minioTarget, ct);
                 if (!patched)
                     return (false, "Kubernetes Endpoints guncellenemedi (RBAC veya erisim hatasi).");
@@ -217,7 +227,11 @@ namespace GameGaraj.WebUI.Services.Concrete
                 foreach (var kv in normalizedTargets)
                     _serviceTargets[kv.Key] = kv.Value;
 
-                var distinct = _serviceTargets.Values.Distinct().ToList();
+                var distinct = _serviceTargets
+                    .Where(kv => !string.Equals(kv.Key, "minio", StringComparison.OrdinalIgnoreCase))
+                    .Select(kv => kv.Value)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
                 _activeCenter = distinct.Count == 1 ? distinct[0] : "mixed";
                 _lastSwitchedAtUtc = DateTime.UtcNow;
             }
