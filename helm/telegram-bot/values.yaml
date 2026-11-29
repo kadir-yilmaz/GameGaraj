@@ -45,13 +45,27 @@ nodeWatch:
   autoOutOfService: true
   outOfServiceAfterSeconds: 90
 
-nodeSelector:
-  kubernetes.io/hostname: kadirserver
+nodeSelector: {}
 
 tolerations:
+  - key: "management"
+    operator: "Equal"
+    value: "only"
+    effect: "NoSchedule"
   - key: "node-role.kubernetes.io/control-plane"
     operator: "Exists"
     effect: "NoSchedule"
+
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - aws-infra
 
 resources:
   requests:

@@ -1,10 +1,6 @@
-# K3s CoreDNS Deployment — ArgoCD (helm/apps/coredns.yaml) tarafindan yonetilir.
-# Not: K3s'in dahili coredns.yaml manifestini ezmesini engellemek icin tum control-plane
-# node'larinda (aws-cp1, aws-cp2, kadirserver) asagidaki dosya olusturulmalidir:
+# K3s CoreDNS Deployment — ArgoCD (helm/apps/k3s-system.yaml) tarafindan yonetilir.
+# K3s'in ezmemesi icin tum control-plane node'larinda:
 #   sudo touch /var/lib/rancher/k3s/server/manifests/coredns.yaml.skip
-#
-# ConfigMap (NodeHosts) ve Service (kube-dns) K3s tarafindan yonetilmeye devam eder;
-# bu manifest yalnizca Deployment'in replica, toleration ve node dagilimini yonetir.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

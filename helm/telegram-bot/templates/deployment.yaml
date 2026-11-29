@@ -26,6 +26,10 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: bot
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"

@@ -1,0 +1,93 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-system
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/kadir-yilmaz/GameGaraj.git
+      targetRevision: main
+      path: infra/k3s/system
+    - repoURL: https://kubernetes-sigs.github.io/descheduler/
+      targetRevision: 0.30.1
+      chart: descheduler
+      helm:
+        releaseName: descheduler
+        values: |
+          kind: CronJob
+          schedule: "*/5 * * * *"
+          startingDeadlineSeconds: 120
+          successfulJobsHistoryLimit: 2
+          failedJobsHistoryLimit: 1
+          ttlSecondsAfterFinished: 600
+
+          tolerations:
+            - key: "management"
+              operator: "Equal"
+              value: "only"
+              effect: "NoSchedule"
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  preference:
+                    matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values:
+                          - aws-infra
+
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "128Mi"
+            limits:
+              cpu: "250m"
+              memory: "256Mi"
+
+          deschedulerPolicyAPIVersion: "descheduler/v1alpha2"
+          deschedulerPolicy:
+            profiles:
+              - name: default
+                pluginConfig:
+                  - name: DefaultEvictor
+                    args:
+                      ignorePvcPods: true
+                      evictLocalStoragePods: true
+                      nodeFit: true
+                  - name: RemovePodsViolatingTopologySpreadConstraint
+                    args:
+                      constraints:
+                        - DoNotSchedule
+                        - ScheduleAnyway
+                  - name: RemovePodsViolatingNodeAffinity
+                    args:
+                      nodeAffinityType:
+                        - requiredDuringSchedulingIgnoredDuringExecution
+                  - name: RemovePodsViolatingNodeTaints
+                  - name: RemovePodsViolatingInterPodAntiAffinity
+                plugins:
+                  balance:
+                    enabled:
+                      - RemovePodsViolatingTopologySpreadConstraint
+                  deschedule:
+                    enabled:
+                      - RemovePodsViolatingNodeTaints
+                      - RemovePodsViolatingNodeAffinity
+                      - RemovePodsViolatingInterPodAntiAffinity
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
