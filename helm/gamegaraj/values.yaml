@@ -87,8 +87,8 @@ services:
       ReverseProxy__Routes__review-route__ClusterId: "review-cluster"
       ReverseProxy__Routes__review-route__Match__Path: "/api/review/{**catch-all}"
       ReverseProxy__Routes__review-route__Transforms__0__PathPattern: "/api/{**catch-all}"
-      IdentityOption__Address: "http://192.168.1.56:8080/realms/GameGaraj"
-      IdentityOption__Issuer: "https://keycloak.kadiryilmaz.online/realms/GameGaraj"
+      IdentityOption__Address: "http://gamegaraj-db-gateway.default.svc.cluster.local:8080/realms/GameGaraj"
+      IdentityOption__Issuer: "http://gamegaraj-db-gateway.default.svc.cluster.local:8080/realms/GameGaraj"
       IdentityOption__Audience: "gateway.api"
 
   # ---------------------------------------------------------------------------
@@ -265,11 +265,11 @@ services:
         memory: "150Mi"
         cpu: "100m"
     env:
-      ServiceApiSettings__IdentityBaseUri: "https://keycloak.kadiryilmaz.online/realms/GameGaraj"
+      ServiceApiSettings__IdentityBaseUri: "http://gamegaraj-db-gateway.default.svc.cluster.local:8080/realms/GameGaraj"
       ServiceApiSettings__GatewayBaseUri: "http://gateway:8080"
       ServiceApiSettings__PhotoBaseUrl: "https://minio.kadiryilmaz.online/gamegaraj"
       APP_VERSION: "058e9ed-179-1"
-      ObservabilitySettings__ElasticSearchUri: "http://192.168.1.56:9201"
+      ObservabilitySettings__ElasticSearchUri: "http://gamegaraj-db-gateway.default.svc.cluster.local:9201"
       ObservabilitySettings__Services__Gateway: "http://gateway:8080"
       ObservabilitySettings__Services__CatalogAPI: "http://catalog-api:8080"
       ObservabilitySettings__Services__SearchAPI: "http://search-api:8080"
