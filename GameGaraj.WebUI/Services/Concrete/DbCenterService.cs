@@ -1072,12 +1072,9 @@ namespace GameGaraj.WebUI.Services.Concrete
 
         public string GetEffectivePhotoBaseUrl(string? configuredPhotoBaseUrl)
         {
-            if (IsMediaUsingS3())
-                return "/media";
-
-            return string.IsNullOrWhiteSpace(configuredPhotoBaseUrl)
-                ? "/media"
-                : configuredPhotoBaseUrl;
+            // Keep browser requests on this WebUI host so media failover can take effect
+            // without requiring the page or persisted product URLs to change.
+            return "/media";
         }
 
         public async Task RefreshMediaFailoverStateAsync(CancellationToken ct = default)

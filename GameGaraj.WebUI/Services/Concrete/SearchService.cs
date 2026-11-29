@@ -258,10 +258,9 @@ namespace GameGaraj.WebUI.Services.Concrete
 
             for (int i = 0; i < product.ImageUrls.Count; i++)
             {
-                // Product rows may still contain absolute MinIO URLs from before media was
-                // moved to S3. Route those through the WebUI media proxy in AWS mode.
-                if (_dbCenterService.IsMediaUsingS3() &&
-                    Uri.TryCreate(product.ImageUrls[i], UriKind.Absolute, out var imageUri) &&
+                // Always keep image requests on the WebUI proxy so storage failover is
+                // selected at request time instead of being baked into the page URL.
+                if (Uri.TryCreate(product.ImageUrls[i], UriKind.Absolute, out var imageUri) &&
                     imageUri.Host.Contains("minio", StringComparison.OrdinalIgnoreCase))
                 {
                     var objectPath = imageUri.AbsolutePath;
@@ -274,12 +273,14 @@ namespace GameGaraj.WebUI.Services.Concrete
                     continue;
                 }
 
-                if (!product.ImageUrls[i].StartsWith("http") && !product.ImageUrls[i].StartsWith("/"))
+                if (!product.ImageUrls[i].StartsWith("http", StringComparison.OrdinalIgnoreCase) &&
+                    !product.ImageUrls[i].StartsWith("/media/", StringComparison.OrdinalIgnoreCase))
                 {
-                    var imgBase = _dbCenterService.GetEffectivePhotoBaseUrl(_settings.PhotoBaseUrl);
-                    var baseUrl = imgBase.EndsWith("/") ? imgBase : imgBase + "/";
-                    var path = product.ImageUrls[i].StartsWith("/") ? product.ImageUrls[i].Substring(1) : product.ImageUrls[i];
-                    product.ImageUrls[i] = baseUrl + path;
+                    var key = product.ImageUrls[i].TrimStart('/');
+                    const string legacyBucketPrefix = "gamegaraj/";
+                    if (key.StartsWith(legacyBucketPrefix, StringComparison.OrdinalIgnoreCase))
+                        key = key[legacyBucketPrefix.Length..];
+                    product.ImageUrls[i] = "/media/" + key;
                 }
             }
         }
