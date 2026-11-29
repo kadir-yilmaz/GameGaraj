@@ -410,6 +410,12 @@
                     <span>Gözlemlenebilirlik</span>
                 </a>
 
+                <a class="list-group-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "DbCenterAdmin" ? "active" : "")" 
+                   asp-area="Admin" asp-controller="DbCenterAdmin" asp-action="Index">
+                    <i class="fas fa-database"></i>
+                    <span>DB Merkez &amp; Yedek</span>
+                </a>
+
                 <a class="list-group-item @(ViewContext.RouteData.Values["Controller"]?.ToString() == "OrderPipelineDemo" ? "active" : "")" 
                    asp-area="Admin" asp-controller="OrderPipelineDemo" asp-action="Index">
                     <i class="fas fa-diagram-project text-warning"></i>

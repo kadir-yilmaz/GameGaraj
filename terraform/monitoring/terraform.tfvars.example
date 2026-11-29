@@ -1,0 +1,11 @@
+alert_email = "ornek@mail.com"
+
+# Isim => Instance ID eslestirmesi (isimsiz 2 makineye anlamli isim verebilirsiniz)
+instances = {
+  "aws-cp1"   = "i-06f9e570da229bcf4"
+  "aws-cp2"   = "i-0f3ec986df0a1d399"
+  "aws-wk1"   = "i-030c8b8296e7c8bf9"
+  "aws-wk2"   = "i-056ec7e105879d911"
+  "aws-infra" = "i-0c9bd68b1537fd7c4"
+  "aws-node6" = "i-0621d26a4cac307df"
+}

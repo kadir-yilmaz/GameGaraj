@@ -1,0 +1,201 @@
+services:
+  # PostgreSQL for Catalog Service
+  catalogdb:
+    image: postgres:16-alpine
+    container_name: gamegaraj-catalog-postgres
+    restart: unless-stopped
+    ports:
+      - "5434:5432"
+    volumes:
+      - catalog_postgres_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=${CATALOG_DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${CATALOG_DB_PASSWORD:-postgres}
+      - POSTGRES_DB=${CATALOG_DB_NAME:-GameGarajCatalogDb}
+    networks:
+      - gamegaraj-net
+
+  # PostgreSQL for Review Service
+  reviewdb:
+    image: postgres:16-alpine
+    container_name: gamegaraj-review-postgres
+    restart: unless-stopped
+    ports:
+      - "5436:5432"
+    volumes:
+      - review_postgres_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=${REVIEW_DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${REVIEW_DB_PASSWORD:-postgres}
+      - POSTGRES_DB=${REVIEW_DB_NAME:-GameGarajReviewDb}
+    networks:
+      - gamegaraj-net
+
+  # PostgreSQL for Discussion Service
+  discussiondb:
+    image: postgres:16-alpine
+    container_name: gamegaraj-discussion-postgres
+    restart: unless-stopped
+    ports:
+      - "5437:5432"
+    volumes:
+      - discussion_postgres_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=${DISCUSSION_DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${DISCUSSION_DB_PASSWORD}
+      - POSTGRES_DB=${DISCUSSION_DB_NAME:-discussiondb}
+    networks:
+      - gamegaraj-net
+
+  # Tek Redis (Sentinel / Replica yok)
+  redis-master:
+    image: redis:7-alpine
+    container_name: gamegaraj-redis-master
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_master_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - gamegaraj-net
+
+  # Dedicated Postgres for Keycloak
+  keycloak-db:
+    image: postgres:16-alpine
+    container_name: gamegaraj-keycloak-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${KEYCLOAK_DB_USER}
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      POSTGRES_DB: ${KEYCLOAK_DB_NAME}
+    ports:
+      - "5433:5432"
+    volumes:
+      - keycloak_postgres_data:/var/lib/postgresql/data
+    networks:
+      - gamegaraj-net
+
+  # Keycloak for Identity Management
+  keycloak:
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION}
+    container_name: keycloak
+    restart: unless-stopped
+    command: start-dev --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/${KEYCLOAK_DB_NAME}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-kadiryilmaz19821@gmail.com}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-GameGaraj}
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: "xforwarded"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config/keycloak/realm-init.json:/opt/keycloak/data/import/realm-init.json
+    depends_on:
+      - keycloak-db
+    networks:
+      - gamegaraj-net
+
+  # RabbitMQ for Message Queue
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: gamegaraj-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_DEFAULT_USER}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_DEFAULT_PASS}
+    networks:
+      - gamegaraj-net
+
+  # Elasticsearch for Search Service (Kibana haric, hafif heap)
+  elasticsearch:
+    image: elasticsearch:8.13.0
+    container_name: gamegaraj-elasticsearch
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9201:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - gamegaraj-net
+
+  # SQL Server for Campaign API
+  campaigndb:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    container_name: gamegaraj-campaign-sqlserver
+    restart: unless-stopped
+    mem_limit: 1536m
+    ports:
+      - "1434:1433"
+    volumes:
+      - campaign_sqlserver_data:/var/opt/mssql
+    environment:
+      - ACCEPT_EULA=${ACCEPT_EULA}
+      - SA_PASSWORD=${SA_PASSWORD}
+      - MSSQL_PID=${MSSQL_PID}
+    networks:
+      - gamegaraj-net
+
+  # SQL Server for Order API
+  orderdb:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    container_name: gamegaraj-order-sqlserver
+    restart: unless-stopped
+    mem_limit: 1536m
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    environment:
+      - ACCEPT_EULA=${ACCEPT_EULA}
+      - SA_PASSWORD=${SA_PASSWORD}
+      - MSSQL_PID=${MSSQL_PID}
+    networks:
+      - gamegaraj-net
+
+networks:
+  gamegaraj-net:
+    name: gamegaraj-net
+    driver: bridge
+
+volumes:
+  catalog_postgres_data:
+  review_postgres_data:
+  discussion_postgres_data:
+  redis_master_data:
+  keycloak_postgres_data:
+  rabbitmq_data:
+  elasticsearch_data:
+  sqlserver_data:
+  campaign_sqlserver_data:

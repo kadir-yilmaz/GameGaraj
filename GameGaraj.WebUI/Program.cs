@@ -37,6 +37,8 @@ builder.AddSimpleElasticLogging("webui");
 // Options Pattern - appsettings.json'dan ayarlarÄ± okuma
 builder.Services.Configure<ServiceApiSettings>(builder.Configuration.GetSection("ServiceApiSettings"));
 builder.Services.Configure<ObservabilitySettings>(builder.Configuration.GetSection("ObservabilitySettings"));
+builder.Services.Configure<DbCenterSettings>(builder.Configuration.GetSection("DbCenter"));
+builder.Services.AddSingleton<GameGaraj.WebUI.Services.Concrete.DbCenterService>();
 
 // HttpContextAccessor
 builder.Services.AddHttpContextAccessor();

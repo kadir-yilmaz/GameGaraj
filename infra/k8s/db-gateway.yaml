@@ -1,0 +1,99 @@
+# K3s icinde DB merkezini (kadirserver <-> aws-db) tek isim altinda yonlendiren Service & Endpoints.
+# Varsayilan olarak kadirserver Tailscale IP'sine (100.100.32.3) gider.
+# WebUI Admin Panelinden "Tumunu AWS'ye Al" dendiginde Endpoints IP'si guncellenir ve API pod'lari rollout restart edilir.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gamegaraj-db-gateway
+  namespace: default
+spec:
+  type: ClusterIP
+  ports:
+    - name: p1433
+      port: 1433
+      targetPort: 1433
+    - name: p1434
+      port: 1434
+      targetPort: 1434
+    - name: p5433
+      port: 5433
+      targetPort: 5433
+    - name: p5434
+      port: 5434
+      targetPort: 5434
+    - name: p5436
+      port: 5436
+      targetPort: 5436
+    - name: p5437
+      port: 5437
+      targetPort: 5437
+    - name: p5672
+      port: 5672
+      targetPort: 5672
+    - name: p6380
+      port: 6380
+      targetPort: 6380
+    - name: p8080
+      port: 8080
+      targetPort: 8080
+    - name: p9201
+      port: 9201
+      targetPort: 9201
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: gamegaraj-db-gateway
+  namespace: default
+subsets:
+  - addresses:
+      - ip: 100.100.32.3
+    ports:
+      - name: p1433
+        port: 1433
+      - name: p1434
+        port: 1434
+      - name: p5433
+        port: 5433
+      - name: p5434
+        port: 5434
+      - name: p5436
+        port: 5436
+      - name: p5437
+        port: 5437
+      - name: p5672
+        port: 5672
+      - name: p6380
+        port: 6380
+      - name: p8080
+        port: 8080
+      - name: p9201
+        port: 9201
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gamegaraj-db-switcher
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources: ["endpoints"]
+    resourceNames: ["gamegaraj-db-gateway"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gamegaraj-db-switcher-binding
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: default
+roleRef:
+  kind: Role
+  name: gamegaraj-db-switcher
+  apiGroup: rbac.authorization.k8s.io

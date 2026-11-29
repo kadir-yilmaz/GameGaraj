@@ -1,0 +1,431 @@
+@model GameGaraj.WebUI.Areas.Admin.Models.DbCenterViewModel
+@{
+    ViewData["Title"] = "DB Merkez & S3 Yedekleme";
+    var isAws = Model.ActiveCenter == "aws";
+    var isMixed = Model.ActiveCenter == "mixed";
+    var totalServices = Model.Services.Count;
+    var kadirOnlineCount = Model.Services.Count(s => s.KadirServerOnline);
+    var awsOnlineCount = Model.Services.Count(s => s.AwsDbOnline);
+    var awsSelectedCount = Model.Services.Count(s => s.SelectedTarget == "aws");
+    var kadirSelectedCount = totalServices - awsSelectedCount;
+
+    string GetCategoryBadge(string name)
+    {
+        if (name.Contains("Postgres", StringComparison.OrdinalIgnoreCase)) return "PostgreSQL";
+        if (name.Contains("SQL Server", StringComparison.OrdinalIgnoreCase)) return "SQL Server";
+        if (name.Contains("Redis", StringComparison.OrdinalIgnoreCase)) return "Cache";
+        if (name.Contains("RabbitMQ", StringComparison.OrdinalIgnoreCase)) return "Broker";
+        if (name.Contains("Elasticsearch", StringComparison.OrdinalIgnoreCase)) return "Search";
+        if (name.Contains("MinIO", StringComparison.OrdinalIgnoreCase)) return "Object Storage";
+        if (name.Contains("Keycloak", StringComparison.OrdinalIgnoreCase)) return "Identity";
+        return "Service";
+    }
+}
+
+<style>
+    .db-stat-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        background: #ffffff;
+        transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .db-stat-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+    }
+    .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+    }
+    .status-pill.online {
+        background: #dcfce7;
+        color: #15803d;
+    }
+    .status-pill.offline {
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+    .status-pill.neutral {
+        background: #f1f5f9;
+        color: #475569;
+    }
+    .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+    }
+    .target-toggle .btn {
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 5px 12px;
+        border-color: #cbd5e1;
+    }
+    .target-toggle .btn-check:checked + .btn-kadir {
+        background-color: #16a34a;
+        border-color: #16a34a;
+        color: #fff;
+        box-shadow: 0 2px 6px rgba(22, 163, 74, 0.25);
+    }
+    .target-toggle .btn-check:checked + .btn-aws {
+        background-color: #f59e0b;
+        border-color: #f59e0b;
+        color: #0f172a;
+        box-shadow: 0 2px 6px rgba(245, 158, 11, 0.28);
+    }
+    .db-table thead th {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 12px 14px;
+    }
+    .db-table tbody td {
+        padding: 12px 14px;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .db-table tbody tr:hover {
+        background: #f8fafc;
+    }
+</style>
+
+<div class="container-fluid py-3">
+    <!-- Üst Başlık & Hızlı Aksiyonlar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <h3 class="mb-0 fw-bold text-dark">
+                    <i class="fas fa-database me-2 text-warning"></i>DB Merkez &amp; S3 Yönetimi
+                </h3>
+                @if (Model.IsKubernetesMode)
+                {
+                    <span class="badge rounded-pill bg-info text-dark">K3s Production</span>
+                }
+                else
+                {
+                    <span class="badge rounded-pill bg-primary">@Model.RunningEnvironmentLabel</span>
+                }
+            </div>
+            <p class="text-muted mb-0 small">
+                Her mikroservisin veritabanı hedefini bağımsız olarak <strong>KadirServer</strong> veya <strong>AWS (aws-db)</strong> arasında yönlendirin.
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm px-3">
+                <i class="fas fa-sync-alt me-1"></i> Durumu Yenile
+            </a>
+            <form asp-action="Switch" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="targetCenter" value="kadirserver" />
+                <button type="submit" class="btn btn-sm px-3 @(Model.ActiveCenter == "kadirserver" ? "btn-success" : "btn-outline-success")" @(Model.ActiveCenter == "kadirserver" ? "disabled" : "")>
+                    <i class="fas fa-server me-1"></i> Tümünü KadirServer'a Al
+                </button>
+            </form>
+            <form asp-action="Switch" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="targetCenter" value="aws" />
+                <button type="submit" class="btn btn-sm px-3 @(isAws ? "btn-warning" : "btn-outline-warning text-dark")" @(isAws ? "disabled" : "")>
+                    <i class="fab fa-aws me-1"></i> Tümünü AWS'ye Al
+                </button>
+            </form>
+        </div>
+    </div>
+
+    @if (TempData["DbCenterSuccess"] is string okMsg)
+    {
+        <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
+            <i class="fas fa-check-circle me-2"></i>@okMsg
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+    @if (TempData["DbCenterError"] is string errMsg)
+    {
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
+            <i class="fas fa-exclamation-triangle me-2"></i>@errMsg
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- 4 Özet KPI Kartı -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-6 col-xl-3">
+            <div class="db-stat-card p-3 h-100">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <span class="text-muted small fw-semibold">AKTİF YÖNLENDİRME</span>
+                    <i class="fas fa-route text-primary"></i>
+                </div>
+                <div class="fs-5 fw-bold mb-1">
+                    @if (isMixed)
+                    {
+                        <span class="text-primary">Karma (@kadirSelectedCount KS / @awsSelectedCount AWS)</span>
+                    }
+                    else if (isAws)
+                    {
+                        <span class="text-warning-emphasis">AWS EC2 (aws-db)</span>
+                    }
+                    else
+                    {
+                        <span class="text-success">KadirServer (Default)</span>
+                    }
+                </div>
+                <div class="small text-muted">
+                    <code>@(string.IsNullOrWhiteSpace(Model.ActiveHost) ? "-" : Model.ActiveHost)</code>
+                    @if (Model.LastSwitchedAtUtc.HasValue)
+                    {
+                        <span class="ms-1">· @Model.LastSwitchedAtUtc.Value.ToLocalTime().ToString("HH:mm:ss")</span>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-3">
+            <div class="db-stat-card p-3 h-100">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <span class="text-muted small fw-semibold">KADİRSERVER SAĞLIĞI</span>
+                    <i class="fas fa-server text-success"></i>
+                </div>
+                <div class="fs-5 fw-bold mb-1">@kadirOnlineCount / @totalServices <span class="fs-6 fw-normal text-muted">Online</span></div>
+                <div class="progress mb-1" style="height: 6px;">
+                    <div class="progress-bar bg-success" style="width: @(totalServices > 0 ? (kadirOnlineCount * 100 / totalServices) : 0)%"></div>
+                </div>
+                <div class="small text-muted"><code>@Model.KadirServerHost</code></div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-3">
+            <div class="db-stat-card p-3 h-100">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <span class="text-muted small fw-semibold">AWS EC2 (aws-db) SAĞLIĞI</span>
+                    <i class="fab fa-aws text-warning"></i>
+                </div>
+                <div class="fs-5 fw-bold mb-1">@awsOnlineCount / @totalServices <span class="fs-6 fw-normal text-muted">Online</span></div>
+                <div class="progress mb-1" style="height: 6px;">
+                    <div class="progress-bar bg-warning" style="width: @(totalServices > 0 ? (awsOnlineCount * 100 / totalServices) : 0)%"></div>
+                </div>
+                <div class="small text-muted"><code>@(string.IsNullOrWhiteSpace(Model.AwsDbHost) ? "Tanımsız" : Model.AwsDbHost)</code></div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl-3">
+            <div class="db-stat-card p-3 h-100">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <span class="text-muted small fw-semibold">AWS S3 BACKUP</span>
+                    <span class="status-pill @(Model.S3Online ? "online" : "offline")">
+                        <span class="status-dot"></span>@(Model.S3Online ? "Bağlı" : "Hata")
+                    </span>
+                </div>
+                <div class="fs-5 fw-bold mb-1">@Model.Backups.Count <span class="fs-6 fw-normal text-muted">Yedek Dosyası</span></div>
+                <div class="small text-muted text-truncate" title="s3://@Model.S3BucketName/@Model.S3BackupPrefix">
+                    <code>@Model.S3BucketName</code>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Servis Bazlı Yönlendirme Tablosu -->
+        <div class="col-xl-8">
+            <form asp-action="ApplyTargets" method="post">
+                @Html.AntiForgeryToken()
+                <div class="card border-0 shadow-sm" style="border-radius: 14px; overflow: hidden;">
+                    <div class="card-header bg-white py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+                        <div>
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-sliders-h me-2 text-primary"></i>Servis Bazlı Veritabanı Yönlendirmesi</h6>
+                            <small class="text-muted">Radio butonlardan istediğiniz servisleri seçip <strong>Seçimleri Uygula</strong> butonuna basın.</small>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm px-3 fw-semibold">
+                            <i class="fas fa-check me-1"></i> Seçimleri Uygula
+                        </button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table db-table mb-0 align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Servis / Veritabanı</th>
+                                        <th>Port</th>
+                                        <th>KadirServer</th>
+                                        <th>AWS (aws-db)</th>
+                                        <th class="text-end">Hedef Seçimi</th>
+                                        <th class="text-end">Yedek</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var svc in Model.Services)
+                                    {
+                                        var cat = GetCategoryBadge(svc.Name);
+                                        <tr>
+                                            <td>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <span class="fw-semibold text-dark">@svc.Owner</span>
+                                                    <span class="badge bg-light text-secondary border" style="font-size: 0.7rem;">@cat</span>
+                                                </div>
+                                                <div class="small text-muted">@svc.Name</div>
+                                            </td>
+                                            <td>
+                                                <code class="fw-semibold">@svc.Port</code>
+                                                @if (svc.KadirServerPort != svc.Port)
+                                                {
+                                                    <div class="text-muted" style="font-size: 0.72rem;">KS: @svc.KadirServerPort</div>
+                                                }
+                                            </td>
+                                            <td>
+                                                <span class="status-pill @(svc.KadirServerOnline ? "online" : "offline")">
+                                                    <span class="status-dot"></span>@(svc.KadirServerOnline ? "Online" : "Offline")
+                                                </span>
+                                            </td>
+                                            <td>
+                                                @if (string.IsNullOrWhiteSpace(Model.AwsDbHost))
+                                                {
+                                                    <span class="status-pill neutral">IP Yok</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="status-pill @(svc.AwsDbOnline ? "online" : "offline")">
+                                                        <span class="status-dot"></span>@(svc.AwsDbOnline ? "Online" : "Offline")
+                                                    </span>
+                                                }
+                                            </td>
+                                            <td class="text-end">
+                                                <div class="btn-group target-toggle" role="group" aria-label="@svc.Owner hedef seçimi">
+                                                    <input type="radio" class="btn-check"
+                                                           name="targets[@svc.Key]"
+                                                           id="kadir_@svc.Key"
+                                                           value="kadirserver"
+                                                           autocomplete="off"
+                                                           @(svc.SelectedTarget == "kadirserver" ? "checked" : "") />
+                                                    <label class="btn btn-outline-secondary btn-kadir" for="kadir_@svc.Key">
+                                                        KadirServer
+                                                    </label>
+
+                                                    <input type="radio" class="btn-check"
+                                                           name="targets[@svc.Key]"
+                                                           id="aws_@svc.Key"
+                                                           value="aws"
+                                                           autocomplete="off"
+                                                           @(svc.SelectedTarget == "aws" ? "checked" : "") />
+                                                    <label class="btn btn-outline-secondary btn-aws" for="aws_@svc.Key">
+                                                        AWS
+                                                    </label>
+                                                </div>
+                                            </td>
+                                            <td class="text-end">
+                                                @if (svc.SupportsBackup)
+                                                {
+                                                    <button type="submit"
+                                                            formaction="@Url.Action("Backup", "DbCenterAdmin", new { area = "Admin", serviceKey = svc.Key, sourceCenter = "kadirserver" })"
+                                                            class="btn btn-sm btn-outline-primary"
+                                                            title="KadirServer'dan S3'e yedek al">
+                                                        <i class="fas fa-cloud-upload-alt"></i>
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted small">—</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- S3 Yedek Yönetimi (Servis Klasörlerine Göre) -->
+        <div class="col-xl-4">
+            <div class="card border-0 shadow-sm h-100" style="border-radius: 14px; overflow: hidden;">
+                <div class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center border-bottom">
+                    <div>
+                        <h6 class="mb-0 fw-bold"><i class="fab fa-aws me-2 text-warning"></i>S3 DB Yedekleri</h6>
+                        <small class="text-muted"><code>@Model.S3BackupPrefix</code></small>
+                    </div>
+                    <form asp-action="BackupAll" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="sourceCenter" value="kadirserver" />
+                        <button type="submit" class="btn btn-sm btn-warning fw-semibold" title="4 Postgres DB'yi KadirServer'dan S3'e yedekle">
+                            <i class="fas fa-cloud-upload-alt me-1"></i> Tümünü Yedekle
+                        </button>
+                    </form>
+                </div>
+                <div class="card-body p-3">
+                    @if (!Model.S3Online && !string.IsNullOrEmpty(Model.S3StatusMessage))
+                    {
+                        <div class="alert alert-danger border-0 small mb-0">
+                            <i class="fas fa-exclamation-circle me-1"></i> @Model.S3StatusMessage
+                        </div>
+                    }
+                    else if (Model.Backups.Count == 0)
+                    {
+                        <div class="text-center py-4 text-muted">
+                            <i class="fas fa-cloud-upload-alt fa-2x mb-2 text-secondary opacity-50"></i>
+                            <div class="fw-semibold text-dark mb-1">Henüz S3 yedeği yok</div>
+                            <div class="small">
+                                Yukarıdaki <strong>Tümünü Yedekle</strong> butonuna basarak <code>catalogdb</code>, <code>reviewdb</code>, <code>discussiondb</code> ve <code>keycloakdb</code> klasörlerine ilk yedekleri atabilirsiniz.
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        var grouped = Model.Backups.GroupBy(b => b.ServiceFolder).OrderBy(g => g.Key);
+                        <div class="d-flex flex-column gap-3">
+                            @foreach (var grp in grouped)
+                            {
+                                <div class="border rounded-3 overflow-hidden">
+                                    <div class="bg-light px-3 py-2 d-flex justify-content-between align-items-center border-bottom">
+                                        <span class="fw-bold small text-dark">
+                                            <i class="fas fa-folder-open text-warning me-1"></i> @grp.Key/
+                                        </span>
+                                        <span class="badge bg-secondary rounded-pill">@grp.Count()</span>
+                                    </div>
+                                    <div class="list-group list-group-flush">
+                                        @foreach (var b in grp)
+                                        {
+                                            <div class="list-group-item px-3 py-2">
+                                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                                    <div class="text-truncate">
+                                                        <div class="fw-semibold small text-truncate" title="@b.FileName"><code>@b.FileName</code></div>
+                                                        <div class="text-muted" style="font-size: 0.73rem;">
+                                                            @b.FormattedSize · @b.LastModifiedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                                                        </div>
+                                                    </div>
+                                                    <div class="d-flex gap-1 flex-shrink-0">
+                                                        <form asp-action="Restore" method="post" onsubmit="return confirm('@b.FileName yedeğini AWS (aws-db) sunucusuna yüklemek istediğinize emin misiniz?');">
+                                                            @Html.AntiForgeryToken()
+                                                            <input type="hidden" name="key" value="@b.Key" />
+                                                            <input type="hidden" name="targetCenter" value="aws" />
+                                                            <button type="submit" class="btn btn-sm btn-outline-success" title="AWS (aws-db) içine Restore Et">
+                                                                <i class="fas fa-cloud-download-alt me-1"></i>AWS'ye Yükle
+                                                            </button>
+                                                        </form>
+                                                        <form asp-action="DeleteBackup" method="post" onsubmit="return confirm('Bu S3 yedeğini silmek istediğinize emin misiniz?');">
+                                                            @Html.AntiForgeryToken()
+                                                            <input type="hidden" name="key" value="@b.Key" />
+                                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Yedeği Sil">
+                                                                <i class="fas fa-trash-alt"></i>
+                                                            </button>
+                                                        </form>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
