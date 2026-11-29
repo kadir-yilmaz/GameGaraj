@@ -1,6 +1,8 @@
 using GameGaraj.Shared.Observability;
 using GameGaraj.Shared.Observability.Metrics;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Amazon;
+using Amazon.S3;
 using Minio;
 using GameGaraj.PhotoStock.API.Services;
 
@@ -66,7 +68,9 @@ else
         return client.Build();
     });
 
-    builder.Services.AddScoped<IStorageService, MinioStorageService>();
+    builder.Services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client(
+        RegionEndpoint.GetBySystemName(builder.Configuration["S3:Region"] ?? "eu-north-1")));
+    builder.Services.AddScoped<IStorageService, RoutedStorageService>();
 }
 
 // Authentication
@@ -94,10 +98,11 @@ builder.WebHost.ConfigureKestrel(options =>
 var app = builder.Build();
 
 app.Logger.LogInformation(
-    "PhotoStock storage configured. Provider: {Provider}, MinioEndpoint: {MinioEndpoint}, MinioBucket: {MinioBucket}",
-    useLocalStorage ? "LocalStorage" : "MinIO",
+    "PhotoStock storage configured. Provider: {Provider}, MinioEndpoint: {MinioEndpoint}, MinioBucket: {MinioBucket}, S3Bucket: {S3Bucket}",
+    useLocalStorage ? "LocalStorage" : "Kubernetes-routed MinIO/S3",
     minioEndpoint,
-    builder.Configuration["Minio:BucketName"] ?? "gamegaraj");
+    builder.Configuration["Minio:BucketName"] ?? "gamegaraj",
+    builder.Configuration["S3:BucketName"] ?? "udemy-eks-photos-a8726997");
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

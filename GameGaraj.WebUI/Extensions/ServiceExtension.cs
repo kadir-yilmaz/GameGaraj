@@ -89,7 +89,7 @@ namespace GameGaraj.WebUI.Extensions
             services.AddHttpClient<IPhotoStockService, PhotoStockService>(client =>
             {
                 client.BaseAddress = new Uri(gatewayUri, "api/photostock/");
-                client.Timeout = TimeSpan.FromSeconds(8);
+                client.Timeout = TimeSpan.FromSeconds(45);
             })
             .AddHttpMessageHandler<OutboundRequestLoggingHandler>()
             .AddHttpMessageHandler<UserIdDelegatingHandler>()

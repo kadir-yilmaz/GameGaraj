@@ -85,7 +85,7 @@ public class PhotosController : ControllerBase
         }
 
         if (urls.Count == 0)
-            return BadRequest(new { urls, errors });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { urls, errors });
 
         return Ok(new { urls, errors = errors.Count == 0 ? null : errors });
     }

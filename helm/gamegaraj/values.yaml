@@ -148,7 +148,7 @@ services:
       ConnectionStrings__Redis: redis-connection
 
   # ---------------------------------------------------------------------------
-  # PhotoStock API (MinIO)
+  # PhotoStock API (selected MinIO / AWS S3 media storage)
   # ---------------------------------------------------------------------------
   photostock-api:
     image: "ghcr.io/kadir-yilmaz/gamegaraj/photostock-api:375f634-172-1"
@@ -156,6 +156,12 @@ services:
     env:
       IdentityOption__Audience: "photostock.api"
       Minio__UseLocalStorage: "false"
+      S3__BucketName: "udemy-eks-photos-a8726997"
+      S3__Region: "eu-north-1"
+      S3__MediaPrefix: "gamegaraj-media/"
+      Storage__AwsDbHost: "100.74.21.86"
+      Storage__K8sNamespace: "default"
+      Storage__K8sEndpointName: "gamegaraj-db-gateway"
     secretEnv:
       Minio__Endpoint: minio-endpoint
       Minio__AccessKey: minio-access-key
