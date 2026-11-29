@@ -72,7 +72,7 @@ spec:
       topologySpreadConstraints:
         - maxSkew: {{ $ts.maxSkew | default 1 }}
           topologyKey: topology.kubernetes.io/zone
-          whenUnsatisfiable: {{ $whenUnsatisfiable }}
+          whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
               app: {{ $name }}
