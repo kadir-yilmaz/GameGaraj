@@ -256,7 +256,7 @@ services:
   # WebUI (MVC — routes through Gateway internally)
   # ---------------------------------------------------------------------------
   webui:
-    image: "ghcr.io/kadir-yilmaz/gamegaraj/webui:fd2a8c7-183-1"
+    image: "ghcr.io/kadir-yilmaz/gamegaraj/webui:5083181-184-1"
     serviceType: NodePort
     nodePort: 30075
     replicas: 2
@@ -273,7 +273,7 @@ services:
       DbCenter__AwsDbHost: "100.74.21.86"
       DbCenter__K8sNamespace: "default"
       DbCenter__K8sDeploymentsNamespace: "gamegaraj"
-      APP_VERSION: "fd2a8c7-183-1"
+      APP_VERSION: "5083181-184-1"
       ObservabilitySettings__ElasticSearchUri: "http://gamegaraj-db-gateway.default.svc.cluster.local:9201"
       ObservabilitySettings__Services__Gateway: "http://gateway:8080"
       ObservabilitySettings__Services__CatalogAPI: "http://catalog-api:8080"
