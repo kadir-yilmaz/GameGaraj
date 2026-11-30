@@ -59,6 +59,9 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
         [HttpPost]
         public async Task<IActionResult> Create(ProductCreateInput model)
         {
+            if (ModelState.IsValid)
+                await ValidateRequiredSpecsAsync(model.CategoryId, model.Specs);
+
             if (!ModelState.IsValid)
             {
                 foreach (var modelState in ModelState.Values)
@@ -203,6 +206,9 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
         [HttpPost]
         public async Task<IActionResult> Edit(ProductUpdateInput model)
         {
+            if (ModelState.IsValid)
+                await ValidateRequiredSpecsAsync(model.CategoryId, model.Specs);
+
             if (!ModelState.IsValid)
             {
                 foreach (var modelState in ModelState.Values)
@@ -305,12 +311,53 @@ namespace GameGaraj.WebUI.Areas.Admin.Controllers
 
         public async Task<IActionResult> GetCategoryAttributes(string id)
         {
-            var category = await _catalogService.GetCategoryByIdAsync(id);
-            if (category == null || category.Attributes == null)
+            return Json(await GetCategoryAttributesForHierarchyAsync(id));
+        }
+
+        private async Task ValidateRequiredSpecsAsync(string categoryId, Dictionary<string, string>? specs)
+        {
+            var selectedCategory = await _catalogService.GetCategoryByIdAsync(categoryId);
+            if (selectedCategory == null)
             {
-                return Json(new List<CategoryAttributeViewModel>());
+                ModelState.AddModelError("CategoryId", "Seçilen kategori doğrulanamadı. Lütfen kategoriyi yeniden seçin.");
+                return;
             }
-            return Json(category.Attributes);
+
+            var attributes = await GetCategoryAttributesForHierarchyAsync(categoryId);
+            foreach (var attribute in attributes.Where(attribute => attribute.IsRequired))
+            {
+                var value = specs?.FirstOrDefault(spec =>
+                    string.Equals(spec.Key, attribute.Name, StringComparison.OrdinalIgnoreCase)).Value;
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    ModelState.AddModelError(
+                        $"Specs[{attribute.Name}]",
+                        $"{attribute.DisplayName}: Bu zorunlu özelliği doldurun.");
+                }
+            }
+        }
+
+        private async Task<List<CategoryAttributeViewModel>> GetCategoryAttributesForHierarchyAsync(string categoryId)
+        {
+            var result = new List<CategoryAttributeViewModel>();
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var currentId = categoryId;
+
+            while (!string.IsNullOrWhiteSpace(currentId) && visited.Add(currentId))
+            {
+                var category = await _catalogService.GetCategoryByIdAsync(currentId);
+                if (category == null)
+                    break;
+
+                result.AddRange(category.Attributes ?? new List<CategoryAttributeViewModel>());
+                currentId = category.ParentId ?? string.Empty;
+            }
+
+            // Child category definitions take precedence over inherited parent definitions.
+            return result
+                .GroupBy(attribute => attribute.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .ToList();
         }
 
         [HttpPost]

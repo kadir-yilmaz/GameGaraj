@@ -7,8 +7,10 @@ namespace GameGaraj.WebUI.Models.Products
         private string? _description;
         private string? _coverImageKey;
 
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Ürün adı zorunludur.")]
         public string Name { get; set; } = string.Empty;
 
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Marka zorunludur.")]
         public string? Brand
         {
             get => _brand ?? string.Empty;
@@ -21,7 +23,9 @@ namespace GameGaraj.WebUI.Models.Products
             set => _slug = value;
         }
 
+        [System.ComponentModel.DataAnnotations.Range(typeof(decimal), "0", "999999999", ErrorMessage = "Fiyat sıfır veya daha büyük olmalıdır.")]
         public decimal Price { get; set; }
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue, ErrorMessage = "Stok sıfır veya daha büyük olmalıdır.")]
         public int Stock { get; set; }
         public bool IsActive { get; set; } = true;
         public bool IsFeatured { get; set; }
@@ -32,6 +36,7 @@ namespace GameGaraj.WebUI.Models.Products
             set => _description = value;
         }
 
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Kategori seçmelisiniz.")]
         public string CategoryId { get; set; } = string.Empty;
         public List<string> ImageUrls { get; set; } = new();
 

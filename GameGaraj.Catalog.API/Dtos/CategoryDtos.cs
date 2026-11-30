@@ -29,6 +29,7 @@ namespace GameGaraj.Catalog.API.Dtos
         public string Type { get; set; } = string.Empty;
         public string CategoryId { get; set; } = string.Empty;
         public List<string>? Options { get; set; }
+        public bool IsRequired { get; set; }
     }
 
     public class CategoryAttributeCreateDto

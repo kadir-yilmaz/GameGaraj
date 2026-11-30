@@ -14,8 +14,9 @@
     </nav>
 </div>
 
-<form asp-area="Admin" asp-controller="Product" asp-action="Edit" method="post" id="editProductForm" enctype="multipart/form-data">
-    <div asp-validation-summary="All" class="text-danger mb-3"></div>
+<form asp-area="Admin" asp-controller="Product" asp-action="Edit" method="post" id="editProductForm" enctype="multipart/form-data" novalidate data-product-validation-form data-validation-summary="clientValidationSummary">
+    <div asp-validation-summary="All" class="alert alert-danger mb-3" role="alert" aria-live="assertive"></div>
+    <div id="clientValidationSummary" class="alert alert-warning d-none" role="alert" aria-live="assertive"></div>
     <input type="hidden" asp-for="Id" />
     <input type="hidden" asp-for="CoverImageKey" id="coverImageKey" />
 
@@ -26,11 +27,13 @@
             <div class="row">
                 <div class="col-md-8 mb-3">
                     <label asp-for="Name" class="form-label">Urun Adi</label>
-                    <input asp-for="Name" class="form-control" required />
+                    <input asp-for="Name" class="form-control" required data-validation-message="Ürün adı zorunludur." />
+                    <span asp-validation-for="Name" class="client-field-error invalid-feedback"></span>
                 </div>
                 <div class="col-md-4 mb-3">
                     <label asp-for="Brand" class="form-label">Marka</label>
-                    <input asp-for="Brand" class="form-control js-brand-input" list="brandSuggestions" placeholder="Orn: ASUS" autocomplete="off" />
+                    <input asp-for="Brand" class="form-control js-brand-input" list="brandSuggestions" placeholder="Örn: ASUS" autocomplete="off" required data-validation-message="Marka zorunludur." />
+                    <span asp-validation-for="Brand" class="client-field-error invalid-feedback"></span>
                     <datalist id="brandSuggestions"></datalist>
                     <div class="form-text">Listede yoksa elle yazabilirsiniz.</div>
                 </div>
@@ -38,19 +41,22 @@
 
             <div class="mb-3">
                 <label asp-for="CategoryId" class="form-label">Kategori</label>
-                <select asp-for="CategoryId" class="form-select" asp-items="ViewBag.Categories" id="categoryIdSelect">
+                <select asp-for="CategoryId" class="form-select" asp-items="ViewBag.Categories" id="categoryIdSelect" required data-validation-message="Bir kategori seçin.">
                     <option value="">-- Kategori Seciniz --</option>
                 </select>
+                <span asp-validation-for="CategoryId" class="client-field-error invalid-feedback"></span>
             </div>
 
             <div class="row">
                 <div class="col-md-6 mb-3">
                     <label asp-for="Price" class="form-label">Fiyat</label>
-                    <input asp-for="Price" type="number" step="0.01" class="form-control" required />
+                    <input asp-for="Price" type="number" step="0.01" min="0" class="form-control" required data-validation-message="Fiyat sıfır veya daha büyük olmalıdır." />
+                    <span asp-validation-for="Price" class="client-field-error invalid-feedback"></span>
                 </div>
                 <div class="col-md-6 mb-3">
                     <label asp-for="Stock" class="form-label">Stok</label>
-                    <input asp-for="Stock" type="number" class="form-control" required />
+                    <input asp-for="Stock" type="number" min="0" class="form-control" required data-validation-message="Stok sıfır veya daha büyük olmalıdır." />
+                    <span asp-validation-for="Stock" class="client-field-error invalid-feedback"></span>
                 </div>
             </div>
 
@@ -143,7 +149,11 @@
 
 @section Scripts {
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <script src="~/js/admin-product-validation.js" asp-append-version="true"></script>
     <style>
+        #editProductForm .validation-summary-valid { display: none; }
+        #dynamicSpecsContainer .form-label { display: block; margin-bottom: .4rem; }
+        #dynamicSpecsContainer .required-spec-badge { font-size: .68rem; vertical-align: middle; }
         .photo-preview-card {
             width: 110px;
             height: 110px;
@@ -224,67 +234,70 @@
                 return $('<div>').text(value ?? '').html();
             }
 
-            function renderDynamicSpecs(categoryId) {
+            const initialCategoryId = $('#categoryIdSelect').val();
+
+            function getExistingValue(name, restoreValues) {
+                if (!restoreValues) return '';
+                const key = Object.keys(existingSpecs || {}).find(k => k.toLowerCase() === String(name).toLowerCase());
+                return key ? existingSpecs[key] : '';
+            }
+
+            function renderDynamicSpecs(categoryId, restoreValues) {
                 var container = $('#dynamicSpecsContainer');
 
                 if (!categoryId) {
-                    container.html('<p class="text-muted small">Kategori secildiginde ozellikler burada gorunecektir.</p>');
+                    container.html('<p class="text-muted small mb-0">Önce bir kategori seçin; kategoriye özel özellikler burada listelenecek.</p>');
                     return;
                 }
 
-                container.html('<div class="d-flex justify-content-center"><div class="spinner-border text-primary" role="status"></div></div>');
+                container.html('<div class="d-flex align-items-center gap-2 text-muted small"><span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Özellikler yükleniyor…</div>');
 
-                $.get('/Admin/Product/GetCategoryAttributes?id=' + categoryId, function (data) {
+                $.get('/Admin/Product/GetCategoryAttributes', { id: categoryId }, function (data) {
                     container.empty();
 
                     if (!data || data.length === 0) {
-                        container.html('<div class="alert alert-info py-2">Bu kategori icin tanimli ozellik yok.</div>');
+                        container.html('<div class="alert alert-info py-2 mb-0">Bu kategori için tanımlı teknik özellik yok.</div>');
                         return;
                     }
 
+                    container.append('<p class="text-muted small mb-3"><span class="badge bg-danger-subtle text-danger border border-danger-subtle">Zorunlu</span> işaretli alanları doldurun.</p>');
                     $.each(data, function (index, item) {
-                        const currentValue = existingSpecs[item.name] || '';
-                        let html = '';
+                        const name = escapeHtml(item.name);
+                        const label = escapeHtml(item.displayName || item.name);
+                        const currentValue = escapeHtml(getExistingValue(item.name, restoreValues && categoryId === initialCategoryId));
+                        const required = !!item.isRequired;
+                        const requiredAttr = required ? 'required aria-required="true" data-required-spec="true" data-validation-message="' + label + ' alanı zorunludur."' : '';
+                        const id = 'edit-spec-' + index;
+                        const badge = required ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle required-spec-badge ms-1">Zorunlu</span>' : '';
+                        let field;
 
                         if (item.type === 'Dropdown' && item.options && item.options.length > 0) {
-                            let optionsHtml = '';
+                            let optionsHtml = '<option value="" ' + (currentValue ? '' : 'selected') + '>Seçiniz…</option>';
 
-                            $.each(item.options, function (i, opt) {
-                                const selected = currentValue === opt ? 'selected' : '';
-                                optionsHtml += `<option value="${escapeHtml(opt)}" ${selected}>${escapeHtml(opt)}</option>`;
+                            $.each(item.options, function (i, option) {
+                                const safeOption = escapeHtml(option);
+                                const selected = currentValue.toLowerCase() === safeOption.toLowerCase() ? 'selected' : '';
+                                optionsHtml += '<option value="' + safeOption + '" ' + selected + '>' + safeOption + '</option>';
                             });
-
-                            html = `
-                                <div class="mb-3">
-                                    <label class="form-label font-monospace small fw-bold text-primary">${escapeHtml(item.displayName)}</label>
-                                    <select name="Specs[${item.name}]" class="form-select border-primary shadow-sm bg-light">
-                                        <option value="">Seciniz...</option>
-                                        ${optionsHtml}
-                                    </select>
-                                </div>
-                            `;
+                            field = '<select id="' + id + '" name="Specs[' + name + ']" class="form-select" ' + requiredAttr + ' data-field-label="' + label + '">' + optionsHtml + '</select>';
                         } else {
-                            let inputType = item.type === 'Number' ? 'number' : 'text';
-                            html = `
-                                <div class="mb-3">
-                                    <label class="form-label">${escapeHtml(item.displayName)}</label>
-                                    <input type="${inputType}" name="Specs[${item.name}]" class="form-control" placeholder="${escapeHtml(item.displayName)} giriniz" value="${escapeHtml(currentValue)}" />
-                                </div>
-                            `;
+                            const inputType = item.type === 'Number' ? 'number' : 'text';
+                            const minAttr = inputType === 'number' ? 'min="0"' : '';
+                            field = '<input id="' + id + '" type="' + inputType + '" name="Specs[' + name + ']" class="form-control" value="' + currentValue + '" placeholder="' + label + ' girin" ' + minAttr + ' ' + requiredAttr + ' data-field-label="' + label + '" />';
                         }
 
-                        container.append(html);
+                        container.append('<div class="mb-3"><label for="' + id + '" class="form-label fw-semibold">' + label + badge + '</label>' + field + '<div class="invalid-feedback client-field-error"></div></div>');
                     });
                 }).fail(function () {
-                    container.html('<div class="alert alert-danger">Ozellikler yuklenirken hata olustu.</div>');
+                    container.html('<div class="alert alert-danger mb-0">Kategori özellikleri yüklenemedi. Sayfayı yenileyip tekrar deneyin.</div>');
                 });
             }
 
             $('#categoryIdSelect').change(function () {
-                renderDynamicSpecs($(this).val());
+                renderDynamicSpecs($(this).val(), false);
             });
 
-            renderDynamicSpecs($('#categoryIdSelect').val());
+            renderDynamicSpecs(initialCategoryId, true);
 
             // Image management variables
             var selectedPhotoFiles = [];
