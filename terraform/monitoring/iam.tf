@@ -49,7 +49,11 @@ resource "aws_iam_role_policy" "s3_backups" {
       {
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-        Resource = ["arn:aws:s3:::udemy-eks-photos-a8726997/gamegaraj-db-backups/*"]
+        Resource = [
+          "arn:aws:s3:::udemy-eks-photos-a8726997/gamegaraj-db-backups/*",
+          # KadirServer MinIO kapaliyken WebUI /media proxy'si ve PhotoStock S3'e okur/yazar
+          "arn:aws:s3:::udemy-eks-photos-a8726997/gamegaraj-media/*"
+        ]
       }
     ]
   })
