@@ -771,18 +771,46 @@ namespace GameGaraj.WebUI.Services.Concrete
 
         public async Task<ProductViewModel?> CreateProductAsync(ProductCreateInput model)
         {
-            var response = await _httpClient.PostAsJsonAsync("products", model);
-
-            if (!response.IsSuccessStatusCode)
-                return null;
-
-            var content = await response.Content.ReadAsStringAsync();
-            var product = JsonSerializer.Deserialize<ProductViewModel>(content, new JsonSerializerOptions
+            // Send only the Catalog API contract. ProductCreateInput also contains
+            // browser upload fields (IFormFileCollection, CoverImageKey, ImageOrder)
+            // which are not part of the API DTO.
+            var payload = new
             {
-                PropertyNameCaseInsensitive = true
-            });
+                model.Name,
+                model.Brand,
+                model.Description,
+                model.Price,
+                model.Stock,
+                model.IsActive,
+                model.IsFeatured,
+                model.ImageUrls,
+                model.CategoryId,
+                model.Specs
+            };
 
-            return product;
+            try
+            {
+                using var response = await _httpClient.PostAsJsonAsync("products", payload);
+                var content = await response.Content.ReadAsStringAsync();
+                if (!response.IsSuccessStatusCode)
+                {
+                    _logger.LogError(
+                        "Catalog API product creation failed. StatusCode={StatusCode}, Response={Response}",
+                        (int)response.StatusCode,
+                        content);
+                    return null;
+                }
+
+                return JsonSerializer.Deserialize<ProductViewModel>(content, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Catalog API product creation request failed");
+                return null;
+            }
         }
 
         public async Task<bool> UpdateProductAsync(ProductUpdateInput model)
