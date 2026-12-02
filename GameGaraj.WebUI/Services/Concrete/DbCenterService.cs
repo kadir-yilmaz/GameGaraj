@@ -791,8 +791,7 @@ namespace GameGaraj.WebUI.Services.Concrete
             AmazonS3Client client,
             string bucket,
             string prefix,
-            CancellationToken ct,
-            bool mapImagesToPhotos = false)
+            CancellationToken ct)
         {
             var result = new Dictionary<string, S3Object>(StringComparer.Ordinal);
             string? token = null;
@@ -815,8 +814,6 @@ namespace GameGaraj.WebUI.Services.Concrete
                         relativeKey.StartsWith("db-backups/", StringComparison.OrdinalIgnoreCase) ||
                         relativeKey.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
                         continue;
-                    if (mapImagesToPhotos && relativeKey.StartsWith("images/", StringComparison.OrdinalIgnoreCase))
-                        relativeKey = "photos/" + relativeKey["images/".Length..];
                     result[relativeKey] = obj;
                 }
                 token = resp.IsTruncated == true ? resp.NextContinuationToken : null;
@@ -833,14 +830,6 @@ namespace GameGaraj.WebUI.Services.Concrete
             return prefix.EndsWith('/') ? prefix : prefix + "/";
         }
 
-        private static string MapToS3MediaKey(string mediaPrefix, string relativeKey)
-        {
-            var mapped = relativeKey.StartsWith("photos/", StringComparison.OrdinalIgnoreCase)
-                ? "images/" + relativeKey["photos/".Length..]
-                : relativeKey;
-            return mediaPrefix + mapped;
-        }
-
         public async Task<MediaSyncDiffResult> CompareMinioAndS3Async(CancellationToken ct = default)
         {
             var diff = new MediaSyncDiffResult();
@@ -852,7 +841,7 @@ namespace GameGaraj.WebUI.Services.Concrete
                 using var s3 = CreateS3Client();
 
                 var minioTask = ListAllObjectsAsync(minio, _settings.MinioBucketName, string.Empty, ct);
-                var s3Task = ListAllObjectsAsync(s3, _settings.S3BucketName, mediaPrefix, ct, mapImagesToPhotos: true);
+                var s3Task = ListAllObjectsAsync(s3, _settings.S3BucketName, mediaPrefix, ct);
                 await Task.WhenAll(minioTask, s3Task);
 
                 var minioMap = await minioTask;
@@ -990,9 +979,8 @@ namespace GameGaraj.WebUI.Services.Concrete
                             var dstClient = normalized == "minio-to-s3" ? s3 : minio;
                             var srcBucket = normalized == "minio-to-s3" ? _settings.MinioBucketName : _settings.S3BucketName;
                             var dstBucket = normalized == "minio-to-s3" ? _settings.S3BucketName : _settings.MinioBucketName;
-                            var s3Key = MapToS3MediaKey(mediaPrefix, file.Key);
-                            var srcKey = normalized == "minio-to-s3" ? file.Key : s3Key;
-                            var dstKey = normalized == "minio-to-s3" ? s3Key : file.Key;
+                            var srcKey = normalized == "minio-to-s3" ? file.Key : mediaPrefix + file.Key;
+                            var dstKey = normalized == "minio-to-s3" ? mediaPrefix + file.Key : file.Key;
 
                             Exception? lastEx = null;
                             for (int attempt = 1; attempt <= 2; attempt++)
@@ -1160,8 +1148,7 @@ namespace GameGaraj.WebUI.Services.Concrete
             var s3 = CreateS3Client();
             try
             {
-                var s3Key = MapToS3MediaKey(mediaPrefix, normalizedKey);
-                var resp = await s3.GetObjectAsync(_settings.S3BucketName, s3Key, ct);
+                var resp = await s3.GetObjectAsync(_settings.S3BucketName, mediaPrefix + normalizedKey, ct);
                 var contentType = ResolveMediaContentType(normalizedKey, resp.Headers?.ContentType);
                 return (resp.ResponseStream, contentType, new CompositeDisposable(resp, s3));
             }

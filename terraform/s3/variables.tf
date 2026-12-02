@@ -20,7 +20,7 @@ variable "folders" {
   description = "Bucket icinde olusturulacak ana klasorler"
   type        = list(string)
   default = [
-    "images",
+    "photos",
     "invoices",
     "db-backups",
   ]
