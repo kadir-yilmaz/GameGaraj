@@ -39,7 +39,7 @@ public sealed class RoutedStorageService : IStorageService
         var objectName = $"photos/{Path.GetFileName(fileName)}";
         if (await IsAwsS3SelectedAsync(cancellationToken))
         {
-            var key = GetS3MediaPrefix() + objectName;
+            var key = BuildS3Key(objectName);
             await using var stream = file.OpenReadStream();
             await _s3.PutObjectAsync(new PutObjectRequest
             {
@@ -76,7 +76,7 @@ public sealed class RoutedStorageService : IStorageService
             await _s3.DeleteObjectAsync(new DeleteObjectRequest
             {
                 BucketName = GetS3Bucket(),
-                Key = GetS3MediaPrefix() + objectName
+                Key = BuildS3Key(objectName)
             }, cancellationToken);
             return;
         }
@@ -169,6 +169,14 @@ public sealed class RoutedStorageService : IStorageService
     }
 
     private string GetS3Bucket() => _configuration["S3:BucketName"] ?? "gamegaraj-storage-654822778084";
+
+    private string BuildS3Key(string objectName)
+    {
+        var mapped = objectName.StartsWith("photos/", StringComparison.OrdinalIgnoreCase)
+            ? "images/" + objectName["photos/".Length..]
+            : objectName;
+        return GetS3MediaPrefix() + mapped;
+    }
 
     private string GetS3MediaPrefix()
     {
