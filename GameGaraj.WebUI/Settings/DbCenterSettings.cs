@@ -5,9 +5,9 @@ namespace GameGaraj.WebUI.Settings
         public string DefaultCenter { get; set; } = "kadirserver";
         public string KadirServerHost { get; set; } = "100.100.32.3";
         public string AwsDbHost { get; set; } = "";
-        public string S3BucketName { get; set; } = "udemy-eks-photos-a8726997";
-        public string S3BackupPrefix { get; set; } = "gamegaraj-db-backups/";
-        public string S3MediaPrefix { get; set; } = "gamegaraj-media/";
+        public string S3BucketName { get; set; } = "gamegaraj-storage-654822778084";
+        public string S3BackupPrefix { get; set; } = "db-backups/";
+        public string S3MediaPrefix { get; set; } = "";
         public string AwsRegion { get; set; } = "eu-north-1";
         public string MinioEndpoint { get; set; } = "https://minio.kadiryilmaz.online";
         public string MinioBucketName { get; set; } = "gamegaraj";

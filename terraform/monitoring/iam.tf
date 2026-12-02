@@ -42,16 +42,20 @@ resource "aws_iam_role_policy" "s3_backups" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = ["s3:ListBucket"]
-        Resource = ["arn:aws:s3:::udemy-eks-photos-a8726997"]
+        Effect = "Allow"
+        Action = ["s3:ListBucket"]
+        Resource = [
+          "arn:aws:s3:::gamegaraj-storage-654822778084",
+          "arn:aws:s3:::udemy-eks-photos-a8726997"
+        ]
       },
       {
-        Effect   = "Allow"
-        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Effect = "Allow"
+        Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = [
+          "arn:aws:s3:::gamegaraj-storage-654822778084/*",
+          # Gecis surecinde eski bucket erisimi korunur
           "arn:aws:s3:::udemy-eks-photos-a8726997/gamegaraj-db-backups/*",
-          # KadirServer MinIO kapaliyken WebUI /media proxy'si ve PhotoStock S3'e okur/yazar
           "arn:aws:s3:::udemy-eks-photos-a8726997/gamegaraj-media/*"
         ]
       }

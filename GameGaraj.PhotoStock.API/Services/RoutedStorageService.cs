@@ -168,11 +168,14 @@ public sealed class RoutedStorageService : IStorageService
                string.Equals(endpointIp, _configuration["Storage:AwsDbHost"], StringComparison.OrdinalIgnoreCase);
     }
 
-    private string GetS3Bucket() => _configuration["S3:BucketName"] ?? "udemy-eks-photos-a8726997";
+    private string GetS3Bucket() => _configuration["S3:BucketName"] ?? "gamegaraj-storage-654822778084";
 
     private string GetS3MediaPrefix()
     {
-        var prefix = _configuration["S3:MediaPrefix"] ?? "gamegaraj-media/";
+        var prefix = (_configuration["S3:MediaPrefix"] ?? string.Empty).Trim().TrimStart('/');
+        if (string.IsNullOrEmpty(prefix))
+            return string.Empty;
+
         return prefix.EndsWith('/') ? prefix : prefix + "/";
     }
 }

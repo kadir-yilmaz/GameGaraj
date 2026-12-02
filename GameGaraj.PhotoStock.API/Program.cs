@@ -102,7 +102,7 @@ app.Logger.LogInformation(
     useLocalStorage ? "LocalStorage" : "Kubernetes-routed MinIO/S3",
     minioEndpoint,
     builder.Configuration["Minio:BucketName"] ?? "gamegaraj",
-    builder.Configuration["S3:BucketName"] ?? "udemy-eks-photos-a8726997");
+    builder.Configuration["S3:BucketName"] ?? "gamegaraj-storage-654822778084");
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

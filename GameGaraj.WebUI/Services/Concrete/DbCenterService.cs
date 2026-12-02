@@ -821,13 +821,20 @@ namespace GameGaraj.WebUI.Services.Concrete
             return result;
         }
 
+        private string GetNormalizedS3MediaPrefix()
+        {
+            var prefix = (_settings.S3MediaPrefix ?? string.Empty).Trim().TrimStart('/');
+            if (string.IsNullOrEmpty(prefix))
+                return string.Empty;
+            return prefix.EndsWith('/') ? prefix : prefix + "/";
+        }
+
         public async Task<MediaSyncDiffResult> CompareMinioAndS3Async(CancellationToken ct = default)
         {
             var diff = new MediaSyncDiffResult();
             try
             {
-                var mediaPrefix = string.IsNullOrWhiteSpace(_settings.S3MediaPrefix) ? "gamegaraj-media/" : _settings.S3MediaPrefix;
-                if (!mediaPrefix.EndsWith('/')) mediaPrefix += "/";
+                var mediaPrefix = GetNormalizedS3MediaPrefix();
 
                 using var minio = CreateMinioClient();
                 using var s3 = CreateS3Client();
@@ -946,8 +953,7 @@ namespace GameGaraj.WebUI.Services.Concrete
                         return;
                     }
 
-                    var mediaPrefix = string.IsNullOrWhiteSpace(_settings.S3MediaPrefix) ? "gamegaraj-media/" : _settings.S3MediaPrefix;
-                    if (!mediaPrefix.EndsWith('/')) mediaPrefix += "/";
+                    var mediaPrefix = GetNormalizedS3MediaPrefix();
 
                     using var minio = CreateMinioClient();
                     var s3Cfg = new AmazonS3Config
@@ -1136,8 +1142,7 @@ namespace GameGaraj.WebUI.Services.Concrete
             if (string.IsNullOrWhiteSpace(_settings.S3BucketName))
                 return null;
 
-            var mediaPrefix = string.IsNullOrWhiteSpace(_settings.S3MediaPrefix) ? "gamegaraj-media/" : _settings.S3MediaPrefix;
-            if (!mediaPrefix.EndsWith('/')) mediaPrefix += "/";
+            var mediaPrefix = GetNormalizedS3MediaPrefix();
 
             var s3 = CreateS3Client();
             try

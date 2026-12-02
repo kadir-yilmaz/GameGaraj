@@ -35,13 +35,13 @@ variable "allowed_ssh_cidr" {
 }
 
 variable "backup_bucket_name" {
-  description = "Mevcut S3 backup bucket adi (Udemy S3 bucket)"
+  description = "GameGaraj S3 storage/backup bucket adi"
   type        = string
-  default     = "udemy-eks-photos-a8726997"
+  default     = "gamegaraj-storage-654822778084"
 }
 
 variable "backup_s3_prefix" {
   description = "S3 bucket icindeki GameGaraj DB backup klasoru"
   type        = string
-  default     = "gamegaraj-db-backups"
+  default     = "db-backups"
 }
