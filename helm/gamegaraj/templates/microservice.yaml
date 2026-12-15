@@ -101,7 +101,7 @@ spec:
                     values:
                       - home
         podAntiAffinity:
-          {{- if eq $whenUnsatisfiable "DoNotSchedule" }}
+          {{- if and (eq $whenUnsatisfiable "DoNotSchedule") (not (and $svc.hpa $svc.hpa.enabled)) }}
           requiredDuringSchedulingIgnoredDuringExecution:
             - labelSelector:
                 matchLabels:
